@@ -8,9 +8,18 @@
   import Registry from "./screens/Registry.svelte";
   import Settings from "./screens/Settings.svelte";
   import Support from "./screens/Support.svelte";
+  import ClipboardList from "@lucide/svelte/icons/clipboard-list";
   import Download from "@lucide/svelte/icons/download";
+  import FilePenLine from "@lucide/svelte/icons/file-pen-line";
+  import FolderOpen from "@lucide/svelte/icons/folder-open";
+  import LibraryBig from "@lucide/svelte/icons/library-big";
+  import LifeBuoy from "@lucide/svelte/icons/life-buoy";
+  import SettingsIcon from "@lucide/svelte/icons/settings";
+  import type { Component } from "svelte";
+  import { MediaQuery } from "svelte/reactivity";
   import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
   import { confirm } from "$lib/components/confirm.svelte";
+  import { Badge } from "$lib/components/ui/badge/index.js";
   import { Button } from "$lib/components/ui/button/index.js";
   import * as Tooltip from "$lib/components/ui/tooltip/index.js";
   import { relaunch } from "@tauri-apps/plugin-process";
@@ -19,6 +28,8 @@
   import { getDefinition, grade, migrationProblems } from "./lib/api";
   import { isDirty, type Doc } from "./lib/editor";
   import { initialInput } from "./lib/input";
+  import { inbox, installInbox } from "./lib/inbox.svelte";
+  import { TAB_OF, type Tab } from "./lib/nav";
   import { installTech } from "./lib/tech.svelte";
   import type { Definition, Graded, Input, Norms, OpenedDefinition, OpenedResult, QRef, SavedRecord } from "./lib/types";
 
@@ -32,13 +43,18 @@
     | { name: "editor" }
     | { name: "registry" }
     | { name: "settings" }
-    // `back` is the screen to return to, kept whole so a result comes back as it was.
-    | { name: "support"; questionnaire: QRef | null; back: Screen };
+    // `back` is the screen to return to, kept whole so a result comes back as it was; `null` from the tab.
+    | { name: "support"; questionnaire: QRef | null; back: Screen | null };
 
   let screen = $state<Screen>({ name: "list" });
   let entry = $state<Entry>();
   let draft = $state<Doc | null>(null);
   installTech();
+  installInbox();
+  // Below these widths the tabs show only their icons: all six labels need ~1150px, the update button ~200px more.
+  const wide = new MediaQuery("min-width: 1200px");
+  const wideWithUpdate = new MediaQuery("min-width: 1440px");
+  const labels = $derived(updates.available ? wideWithUpdate.current : wide.current);
 
   // Quiet check at start; the button in the bar appears only when an update exists.
   findUpdate();
@@ -103,18 +119,19 @@
 
 <Tooltip.Provider>
   <header class="border-b border-border bg-card">
-    <nav class="mx-auto flex h-16 max-w-[1040px] items-center gap-1 px-6">
-      {@render tab("Fragebögen", screen.name === "list" || screen.name === "entry", () => go({ name: "list" }))}
-      {@render tab("Gespeicherte Auswertungen", screen.name === "saved" || screen.name === "result", () => go({ name: "saved" }))}
-      {@render tab("Fragebögen bearbeiten", screen.name === "definitions" || screen.name === "editor", () => go({ name: "definitions" }), "tech")}
-      {@render tab("Bibliothek", screen.name === "registry", () => go({ name: "registry" }))}
+    <nav class="mx-auto flex h-16 max-w-[1200px] items-center gap-1 px-6">
+      {@render tab("list", "Fragebögen", ClipboardList, () => go({ name: "list" }))}
+      {@render tab("saved", "Gespeicherte Auswertungen", FolderOpen, () => go({ name: "saved" }))}
+      {@render tab("definitions", "Fragebögen bearbeiten", FilePenLine, () => go({ name: "definitions" }), "tech")}
+      {@render tab("registry", "Bibliothek", LibraryBig, () => go({ name: "registry" }))}
       <div class="flex-1"></div>
       {#if updates.available}
         <Button class="h-10 px-4 font-bold disabled:cursor-progress" title={updates.error ?? undefined} onclick={installUpdate} disabled={updates.installing}>
           <Download />{updates.installing ? "Update wird installiert …" : updates.error ? "Update erneut versuchen" : `Update auf ${updates.available.version}`}
         </Button>
       {/if}
-      {@render tab("Einstellungen", screen.name === "settings" || screen.name === "support", () => go({ name: "settings" }))}
+      {@render tab("support", "Support & Feedback", LifeBuoy, () => go({ name: "support", questionnaire: null, back: null }), "", inbox.unread)}
+      {@render tab("settings", "Einstellungen", SettingsIcon, () => go({ name: "settings" }))}
     </nav>
   </header>
   <main class="mx-auto max-w-[56rem] p-6">
@@ -170,15 +187,24 @@
       <Settings oninstall={installUpdate} onsupport={() => (screen = { name: "support", questionnaire: null, back: { name: "settings" } })} />
     {:else if screen.name === "support"}
       {@const s = screen}
-      <Support questionnaire={s.questionnaire} onback={() => (screen = s.back)} onregistry={() => (screen = { name: "registry" })} />
+      <Support questionnaire={s.questionnaire} onback={s.back && (() => (screen = s.back!))} onregistry={() => (screen = { name: "registry" })} />
     {/if}
   </main>
   <ConfirmDialog />
 </Tooltip.Provider>
 
-{#snippet tab(label: string, active: boolean, onclick: () => void, cls = "")}
-  <Button variant="ghost" aria-current={active ? "page" : undefined} class="h-11 px-4 text-[15px] aria-[current=page]:bg-secondary aria-[current=page]:font-bold {cls}" {onclick}>
-    <!-- The invisible bold copy reserves the bold width, so selecting a tab does not shift the others. -->
-    <span class="grid justify-items-center"><span class="col-start-1 row-start-1">{label}</span><span class="invisible col-start-1 row-start-1 font-bold">{label}</span></span>
+{#snippet tab(id: Tab, label: string, Icon: Component, onclick: () => void, cls = "", unread = 0)}
+  {@const name = unread ? `${label}, ${unread} ${unread === 1 ? "neue Antwort" : "neue Antworten"}` : label}
+  <Button
+    variant="ghost" aria-current={TAB_OF[screen.name] === id ? "page" : undefined} aria-label={name} title={labels ? undefined : name}
+    class="h-11 shrink-0 px-3 text-[15px] aria-[current=page]:bg-secondary aria-[current=page]:font-bold {cls}" {onclick}>
+    <Icon aria-hidden="true" />
+    {#if labels}
+      <!-- The invisible bold copy reserves the bold width, so selecting a tab does not shift the others. -->
+      <span class="grid justify-items-center"><span class="col-start-1 row-start-1">{label}</span><span class="invisible col-start-1 row-start-1 font-bold">{label}</span></span>
+    {/if}
+    {#if unread}
+      <Badge aria-hidden="true" class="h-5 min-w-5 px-1.5 text-[12px] font-bold">{unread}</Badge>
+    {/if}
   </Button>
 {/snippet}

@@ -14,13 +14,15 @@
   import * as RadioGroup from "$lib/components/ui/radio-group/index.js";
   import * as Select from "$lib/components/ui/select/index.js";
   import { listDefinitions, listTickets, registryConnection, replyTicket, sendTicket } from "../lib/api";
-  import { choices, KINDS, kindLabel, markSeen, statusLabel, thread, ticketForm, ticketsSeen, unread } from "../lib/support";
+  import { inbox } from "../lib/inbox.svelte";
+  import { choices, KINDS, kindLabel, markSeen, statusLabel, thread, ticketForm, ticketsSeen, unread, unreadReplies } from "../lib/support";
   import type { ConnectionInfo, QRef, TicketKind, TicketSummary } from "../lib/types";
 
   let { questionnaire = null, onback, onregistry }: {
     /** Pre-selected, e.g. from "Feedback zu diesem Fragebogen". */
     questionnaire?: QRef | null;
-    onback: () => void;
+    /** Absent when opened from the header tab: then there is nowhere to go back to. */
+    onback?: (() => void) | null;
     onregistry: () => void;
   } = $props();
 
@@ -41,6 +43,10 @@
   let replyText = $state("");
   let replyBusy = $state(false);
   let replyError = $state<string | null>(null);
+  // Keeps the tab's badge in step with what this screen loaded and marked read.
+  $effect(() => {
+    if (tickets) inbox.unread = unreadReplies(tickets, seen);
+  });
   const when = (at: string) => new Date(at).toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" });
   const pickedLabel = $derived(options.find((q) => q.id === picked)?.title ?? "Allgemein");
 
@@ -107,7 +113,9 @@
 
 <div class="flex flex-col gap-5 pb-16">
   <div>
-    <Button variant="ghost" class="-ml-2.5 h-11 px-3" onclick={onback}><ArrowLeft />Zurück</Button>
+    {#if onback}
+      <Button variant="ghost" class="-ml-2.5 h-11 px-3" onclick={onback}><ArrowLeft />Zurück</Button>
+    {/if}
     <h1 class="text-[26px] leading-tight font-bold">Support & Feedback</h1>
   </div>
 

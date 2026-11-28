@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { choices, markSeen, parseSeen, qrefOf, thread, ticketForm, unread } from "./support";
+import { choices, markSeen, parseSeen, qrefOf, thread, ticketForm, unread, unreadReplies } from "./support";
 import type { DefinitionEntry, TicketReply, TicketSummary } from "./types";
 
 const entry = (id: string, title: string, hash = "h"): DefinitionEntry => ({
@@ -58,6 +58,14 @@ describe("unread marker", () => {
     expect(unread(tkt(6, [reply(1, "practice")]), {})).toBe(false);
     // Per ticket: seeing #5 says nothing about #7.
     expect(unread(tkt(7, [reply(1, "admin")]), seen)).toBe(true);
+  });
+  it("counts the unseen admin replies across tickets", () => {
+    const tickets = [tkt(5, [reply(1, "admin"), reply(2, "practice"), reply(3, "admin")]), tkt(6, [reply(1, "admin")]), tkt(7, [reply(1, "practice")])];
+    expect(unreadReplies(tickets, {})).toBe(3);
+    // #5 opened after reply 1: only reply 3 there is new; #6 fully seen.
+    expect(unreadReplies(tickets, { 5: 1, 6: 1 })).toBe(1);
+    expect(unreadReplies(tickets, markSeen(markSeen({}, tickets[0]), tickets[1]))).toBe(0);
+    expect(unreadReplies([], {})).toBe(0);
   });
   it("never lowers the stored state", () => {
     expect(markSeen({ 5: 4 }, tkt(5, [reply(1, "admin")]))).toEqual({ 5: 4 });
