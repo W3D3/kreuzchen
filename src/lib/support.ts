@@ -38,6 +38,10 @@ const lastAdminReply = (t: TicketSummary) => Math.max(0, ...t.replies.filter((r)
 /** Whether `t` has an admin reply the user has not opened yet. */
 export const unread = (t: TicketSummary, seen: Seen) => lastAdminReply(t) > (seen[t.id] ?? 0);
 
+/** How many admin replies across `tickets` the user has not opened yet. */
+export const unreadReplies = (tickets: TicketSummary[], seen: Seen) =>
+  tickets.reduce((n, t) => n + t.replies.filter((r) => r.author === "admin" && r.id > (seen[t.id] ?? 0)).length, 0);
+
 /** `seen` with every admin reply of `t` marked as read. */
 export const markSeen = (seen: Seen, t: TicketSummary): Seen => ({ ...seen, [t.id]: Math.max(seen[t.id] ?? 0, lastAdminReply(t)) });
 
