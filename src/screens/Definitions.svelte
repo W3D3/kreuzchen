@@ -67,7 +67,7 @@
               <p class="flex flex-wrap items-center gap-2 text-[17px] font-bold">
                 {e.summary?.title ?? "Fehlerhafte Datei"}{#if e.locked}<Badge variant="outline" class="h-6 px-2 text-[13px] text-muted-foreground">Bibliothek</Badge>{/if}
               </p>
-              <p class="font-mono text-muted-foreground">{e.file}{e.summary ? ` · Version ${e.summary.version}` : ""}</p>
+              <p class="font-mono wrap-anywhere text-muted-foreground">{e.file}{e.summary ? ` · Version ${e.summary.version}` : ""}</p>
             </div>
             <div class="flex gap-2">
               <Button variant="outline" class="h-11 px-4" disabled={e.locked || !e.file || !e.hash} onclick={() => edit(e)}><Pencil />Bearbeiten</Button>

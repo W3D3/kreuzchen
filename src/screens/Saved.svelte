@@ -127,8 +127,8 @@
   <li class="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5">
     <div class="min-w-0 flex-1">
       <p class="font-mono font-bold">{r.subject_id}</p>
-      <p class="text-[15px] text-muted-foreground">{r.title} · {formatCreatedAt(r.created_at)}</p>
-      <p class="tech font-mono text-muted-foreground">{r.name}</p>
+      <p class="flex text-[15px] text-muted-foreground"><span class="truncate" title={r.title}>{r.title}</span><span class="shrink-0 whitespace-pre">{" · "}{formatCreatedAt(r.created_at)}</span></p>
+      <p class="tech font-mono wrap-anywhere text-muted-foreground">{r.name}</p>
     </div>
     <div class="flex flex-wrap gap-2">
       <Button class="h-11 px-5 font-bold" onclick={() => openRow(r.name)}>Öffnen</Button>

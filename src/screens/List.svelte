@@ -89,8 +89,8 @@
             <li class="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5">
               <div class="min-w-0 flex-1">
                 <p class="font-mono font-bold">{d.subject_id || d.title}</p>
-                <p class="text-[15px] text-muted-foreground">{d.title} · {d.answered} beantwortet · zuletzt {formatCreatedAt(d.saved_at)}</p>
-                <p class="tech font-mono text-muted-foreground">{d.name}</p>
+                <p class="flex text-[15px] text-muted-foreground"><span class="truncate" title={d.title}>{d.title}</span><span class="shrink-0 whitespace-pre">{" · "}{d.answered} beantwortet · zuletzt {formatCreatedAt(d.saved_at)}</span></p>
+                <p class="tech font-mono wrap-anywhere text-muted-foreground">{d.name}</p>
               </div>
               <div class="flex gap-2">
                 <Button class="h-11 px-5 font-bold" onclick={() => resume(d)}><Play />Fortsetzen</Button>
@@ -115,16 +115,16 @@
                   {e.summary.title}{#if e.locked}<Badge variant="outline" class="h-6 px-2 text-[13px] text-muted-foreground">Bibliothek</Badge>{/if}
                 </p>
                 <p class="mt-0.5 text-[15px] text-muted-foreground">
-                  {e.summary.item_count} Fragen · {e.summary.scale_count} Skalen · Version {e.summary.version}<span class="tech"> · <span class="font-mono">{e.file}</span></span>
+                  {e.summary.item_count} Fragen · {e.summary.scale_count} Skalen · Version {e.summary.version}<span class="tech"> · <span class="font-mono wrap-anywhere">{e.file}</span></span>
                 </p>
               {:else if e.needs_app}
                 <p class="flex items-center gap-2 text-[18px] font-bold"><Download class="size-4.5 shrink-0 text-primary" />Update nötig</p>
                 <p class="mt-0.5 text-[15px] text-muted-foreground">Dieser Fragebogen benötigt Kreuzchen {e.needs_app} oder neuer.</p>
-                <pre class="tech mt-2 font-mono whitespace-pre-wrap">{e.file}</pre>
+                <pre class="tech mt-2 font-mono wrap-anywhere whitespace-pre-wrap">{e.file}</pre>
               {:else}
                 <p class="flex items-center gap-2 text-[18px] font-bold"><TriangleAlert class="size-4.5 shrink-0 text-over" />Unbekannter Fragebogen</p>
                 <p class="mt-0.5 text-[15px] text-muted-foreground">Dieser Fragebogen kann nicht geöffnet werden. Bitte wenden Sie sich an den Support.</p>
-                <pre class="tech mt-2 font-mono whitespace-pre-wrap">{e.file ? e.file + "\n" : ""}{e.error}</pre>
+                <pre class="tech mt-2 font-mono wrap-anywhere whitespace-pre-wrap">{e.file ? e.file + "\n" : ""}{e.error}</pre>
               {/if}
             </div>
             {#if e.needs_app}

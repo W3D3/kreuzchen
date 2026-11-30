@@ -13,6 +13,16 @@ npm run tauri build     # installers under target/release/bundle/
 
 Layout: `crates/engine` (YAML parsing and scoring), `src-tauri` (Tauri shell), `src` (Svelte UI).
 
+## Responsive
+
+The window opens at 1000×800 and cannot get smaller than 720×600 (`tauri.conf.json`). Below 720px the result table's scale column collapses, and every screen is checked down to that size. Check new screens at 720, 1000 and 1920px wide and 600px high, in light and dark.
+
+- Screens sit in a centred column of 56rem (896px), so above ~950px only the margins grow. The editor gets 80rem because its tables need the width.
+- The header shows its tab labels only when they fit (`labelsFit` in `src/lib/nav.ts`; the widths are measured). Otherwise it shows icons with tooltips. Short labels go in the header; screen titles keep the full name.
+- Rows with actions (`flex flex-wrap`, text in `min-w-0 flex-1`) wrap their buttons below the text instead of squeezing it. Long questionnaire titles in secondary lines truncate with a `title` tooltip. File names and other unbroken strings get `wrap-anywhere`.
+- Editor tables use one grid template for header and rows. Below 1100px the item rows wrap onto two lines, in the same order, so Tab order does not change.
+- Do not change the entry grid's layout to fit a width; keyboard entry depends on it.
+
 ## CI and releases
 
 - Every push and PR runs the test job (`.github/workflows/ci.yml`).
