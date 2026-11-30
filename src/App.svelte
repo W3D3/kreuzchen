@@ -16,7 +16,7 @@
   import LifeBuoy from "@lucide/svelte/icons/life-buoy";
   import SettingsIcon from "@lucide/svelte/icons/settings";
   import type { Component } from "svelte";
-  import { MediaQuery } from "svelte/reactivity";
+  import { innerWidth } from "svelte/reactivity/window";
   import ConfirmDialog from "$lib/components/ConfirmDialog.svelte";
   import { confirm } from "$lib/components/confirm.svelte";
   import { Badge } from "$lib/components/ui/badge/index.js";
@@ -29,8 +29,8 @@
   import { isDirty, type Doc } from "./lib/editor";
   import { initialInput } from "./lib/input";
   import { inbox, installInbox } from "./lib/inbox.svelte";
-  import { TAB_OF, type Tab } from "./lib/nav";
-  import { installTech } from "./lib/tech.svelte";
+  import { labelsFit, TAB_OF, type Tab } from "./lib/nav";
+  import { installTech, tech } from "./lib/tech.svelte";
   import type { Definition, Graded, Input, Norms, OpenedDefinition, OpenedResult, QRef, SavedRecord } from "./lib/types";
 
   // `preview` is the editor's draft YAML while it is being tested; `draftFile` and `savedFile` name the entry's autosaved draft and its saved result.
@@ -51,10 +51,7 @@
   let draft = $state<Doc | null>(null);
   installTech();
   installInbox();
-  // Below these widths the tabs show only their icons: all six labels need ~1150px, the update button ~200px more.
-  const wide = new MediaQuery("min-width: 1200px");
-  const wideWithUpdate = new MediaQuery("min-width: 1440px");
-  const labels = $derived(updates.available ? wideWithUpdate.current : wide.current);
+  const labels = $derived(labelsFit(innerWidth.current ?? 0, tech.on, updates.available != null));
 
   // Quiet check at start; the button in the bar appears only when an update exists.
   findUpdate();
@@ -121,16 +118,16 @@
   <header class="border-b border-border bg-card">
     <nav class="mx-auto flex h-16 max-w-[1200px] items-center gap-1 px-6">
       {@render tab("list", "Fragebögen", ClipboardList, () => go({ name: "list" }))}
-      {@render tab("saved", "Gespeicherte Auswertungen", FolderOpen, () => go({ name: "saved" }))}
+      {@render tab("saved", "Auswertungen", FolderOpen, () => go({ name: "saved" }))}
       {@render tab("definitions", "Fragebögen bearbeiten", FilePenLine, () => go({ name: "definitions" }), "tech")}
       {@render tab("registry", "Bibliothek", LibraryBig, () => go({ name: "registry" }))}
       <div class="flex-1"></div>
       {#if updates.available}
         <Button class="h-10 px-4 font-bold disabled:cursor-progress" title={updates.error ?? undefined} onclick={installUpdate} disabled={updates.installing}>
-          <Download />{updates.installing ? "Update wird installiert …" : updates.error ? "Update erneut versuchen" : `Update auf ${updates.available.version}`}
+          <Download />{updates.installing ? "Update läuft …" : updates.error ? "Update wiederholen" : `Update auf ${updates.available.version}`}
         </Button>
       {/if}
-      {@render tab("support", "Support & Feedback", LifeBuoy, () => go({ name: "support", questionnaire: null, back: null }), "", inbox.unread)}
+      {@render tab("support", "Support", LifeBuoy, () => go({ name: "support", questionnaire: null, back: null }), "", inbox.unread)}
       {@render tab("settings", "Einstellungen", SettingsIcon, () => go({ name: "settings" }))}
     </nav>
   </header>
