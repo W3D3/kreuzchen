@@ -1,5 +1,6 @@
 use crate::{
     Paths,
+    attachments::Attachment,
     definitions::{DefinitionEntry, YAML, check_name, load_file, scan},
     store::{QRef, write_atomic},
 };
@@ -8,16 +9,16 @@ use reqwest::{StatusCode, Url};
 use serde::{Deserialize, Serialize};
 use std::{fs, path::Path, sync::OnceLock, time::Duration};
 
-const UNREACHABLE: &str = "Bibliotheksserver nicht erreichbar";
-const WRONG_KEY: &str = "Benutzername oder Schlüssel falsch";
-const BAD_URL: &str = "Ungültige Adresse";
+pub(crate) const UNREACHABLE: &str = "Bibliotheksserver nicht erreichbar";
+pub(crate) const WRONG_KEY: &str = "Benutzername oder Schlüssel falsch";
+pub(crate) const BAD_URL: &str = "Ungültige Adresse";
 const FILE: &str = "registry.json";
 const OLD_SERVER: &str =
     "Der Bibliotheksserver unterstützt noch kein Feedback – bitte Server aktualisieren.";
 /// Servers before replies (registry 0.5.0) answer 404 on the reply route.
 const NO_REPLIES: &str =
     "Antworten sind mit diesem Bibliotheksserver noch nicht möglich – bitte Server aktualisieren.";
-const INVALID_ANSWER: &str = "Antwort des Bibliotheksservers ist ungültig";
+pub(crate) const INVALID_ANSWER: &str = "Antwort des Bibliotheksservers ist ungültig";
 
 #[derive(Serialize, Deserialize)]
 pub struct Connection {
@@ -177,7 +178,7 @@ pub fn rows(remote: Option<&[RemoteEntry]>, installed: &[DefinitionEntry]) -> Ve
     out
 }
 
-fn client() -> &'static reqwest::Client {
+pub(crate) fn client() -> &'static reqwest::Client {
     static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
     CLIENT.get_or_init(|| {
         // Same provider as the updater plugin; a second install attempt is a harmless Err.
@@ -325,6 +326,8 @@ pub enum TicketKind {
     Bug,
     Feedback,
     Wish,
+    #[serde(rename = "questionnaire_request")]
+    QuestionnaireRequest,
 }
 
 /// What the user typed into the support form.
@@ -347,6 +350,10 @@ pub struct NewTicket<'a> {
     pub questionnaire: Option<&'a QRef>,
     pub app_version: &'a str,
     pub os: &'a str,
+    /// Upload ids from `upload_attachment`; left out when empty, as servers before attachments
+    /// reject the key.
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    pub attachments: &'a [String],
 }
 
 /// A practice's own ticket as the server lists it, with its thread.
@@ -364,6 +371,8 @@ pub struct TicketSummary {
     pub status: String,
     #[serde(default)]
     pub replies: Vec<TicketReply>,
+    #[serde(default)]
+    pub attachments: Vec<Attachment>,
 }
 
 /// One answer in a ticket's thread; `author` is `practice` or `admin`.
@@ -376,7 +385,7 @@ pub struct TicketReply {
 }
 
 /// German message for a failed ticket request; old servers lack the route (404, 405 behind proxies).
-fn ticket_error(status: StatusCode, body: &[u8]) -> String {
+pub(crate) fn ticket_error(status: StatusCode, body: &[u8]) -> String {
     match status {
         StatusCode::UNAUTHORIZED => WRONG_KEY.into(),
         StatusCode::NOT_FOUND | StatusCode::METHOD_NOT_ALLOWED => OLD_SERVER.into(),
@@ -461,7 +470,7 @@ pub async fn reply_ticket(c: &Connection, id: u64, message: &str) -> Result<Tick
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::definitions::Summary;
     use argon2::{
@@ -576,7 +585,7 @@ mod tests {
         Env { _dir: dir, paths }
     }
 
-    async fn serve(app: axum::Router) -> String {
+    pub(crate) async fn serve(app: axum::Router) -> String {
         let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}", l.local_addr().unwrap());
         tokio::spawn(async move { axum::serve(l, app).await.unwrap() });
@@ -584,7 +593,7 @@ mod tests {
     }
 
     /// A real registry serving `questionnaire_a` to `practice_a` / `secret`; keep the dir alive.
-    async fn registry() -> (String, tempfile::TempDir) {
+    pub(crate) async fn registry() -> (String, tempfile::TempDir) {
         let key_hash = Argon2::default()
             .hash_password(b"secret", &SaltString::generate(&mut OsRng))
             .unwrap()
@@ -610,13 +619,14 @@ mod tests {
                 None,
                 None,
                 Default::default(),
+                0,
             ))
             .await,
             dir,
         )
     }
 
-    fn conn(url: &str, key: &str) -> Connection {
+    pub(crate) fn conn(url: &str, key: &str) -> Connection {
         Connection {
             url: url.into(),
             user: "practice_a".into(),
@@ -846,6 +856,7 @@ mod tests {
             questionnaire: Some(&q),
             app_version: "0.7.0",
             os: "linux",
+            attachments: &[],
         };
         let v = serde_json::to_value(&t).unwrap();
         let mut keys: Vec<_> = v.as_object().unwrap().keys().cloned().collect();
@@ -898,6 +909,7 @@ mod tests {
             questionnaire: Some(&q),
             app_version: "0.7.0",
             os: "linux",
+            attachments: &[],
         };
         let c = conn(&url, "secret");
         assert_eq!(send_ticket(&c, &t).await, Ok(1));

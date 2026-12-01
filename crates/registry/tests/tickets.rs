@@ -32,7 +32,7 @@ fn setup() -> tempfile::TempDir {
 }
 
 fn app(dir: &Path) -> Router {
-    router(load(dir).unwrap(), Some(TOKEN), None, Default::default())
+    router(load(dir).unwrap(), Some(TOKEN), None, Default::default(), 0)
 }
 
 fn basic(user: &str) -> String {

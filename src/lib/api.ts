@@ -1,5 +1,5 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
-import type { ConnectionInfo, Definition, DefinitionEntry, Draft, DraftSummary, Graded, InstallOutcome, Input, Opened, OpenedDefinition, OpenedResult, Progress, QRef, Report, RowsResult, SavedRecord, SavedSummary, Summary, TicketForm, TicketSummary } from "./types";
+import type { ConnectionInfo, Definition, DefinitionEntry, Draft, DraftSummary, Graded, InstallOutcome, Input, Opened, OpenedDefinition, OpenedResult, Progress, QRef, Report, RowsResult, SavedRecord, SavedSummary, Summary, TicketForm, TicketSummary, FileCheck, Uploaded } from "./types";
 
 export const listDefinitions = () => invoke<DefinitionEntry[]>("list_definitions");
 export const getDefinition = (file: string, locked: boolean) => invoke<OpenedDefinition>("get_definition", { file, locked });
@@ -42,6 +42,13 @@ export function registryInstall(id: string, replaceLocal: boolean, onProgress: (
 export const registryRemove = (file: string) => invoke<void>("registry_remove", { file });
 /** Files the 0.4 upgrade on this start could not convert (left as they were), and the data folder holding the backup. */
 export const migrationProblems = () => invoke<{ problems: string[]; folder: string }>("migration_problems");
-export const sendTicket = (form: TicketForm, questionnaire: QRef | null) => invoke<number>("send_ticket", { form, questionnaire });
+export const sendTicket = (form: TicketForm, questionnaire: QRef | null, attachments: string[]) => invoke<number>("send_ticket", { form, questionnaire, attachments });
+export const inspectAttachments = (paths: string[]) => invoke<FileCheck[]>("inspect_attachments", { paths });
+export function uploadAttachment(path: string, onProgress: (sent: number) => void) {
+  const ch = new Channel<number>();
+  ch.onmessage = onProgress;
+  return invoke<Uploaded>("upload_attachment", { path, onProgress: ch });
+}
+export const downloadAttachment = (ticket: number, n: number, dest: string) => invoke<void>("download_attachment", { ticket, n, dest });
 export const listTickets = () => invoke<TicketSummary[]>("list_tickets");
 export const replyTicket = (id: number, message: string) => invoke<TicketSummary>("reply_ticket", { id, message });

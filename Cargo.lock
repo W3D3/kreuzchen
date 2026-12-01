@@ -2219,6 +2219,7 @@ version = "0.7.0"
 dependencies = [
  "argon2",
  "axum",
+ "futures-util",
  "kreuzchen-engine",
  "kreuzchen-registry",
  "pdf-writer",
@@ -2256,6 +2257,7 @@ dependencies = [
  "base64 0.22.1",
  "http-body-util",
  "kreuzchen-engine",
+ "libc",
  "reqwest",
  "rustls",
  "serde",

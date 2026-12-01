@@ -198,12 +198,15 @@ Practices send questions, bug reports, feedback and wishes from the app (Einstel
 
 | Request | Auth | Effect |
 |---|---|---|
-| `POST /v1/tickets` | practice | New ticket. `201 {"id"}`. |
-| `GET /v1/tickets` | practice | The practice's own tickets: `id, created_at, type, subject, message, questionnaire, status, replies`. Never the `admin_note` or the reply email. |
+| `POST /v1/uploads?name=<file name>` | practice | One attachment as the raw request body, for a ticket sent afterwards. `201 {"id", "name", "size", "type"}`. |
+| `POST /v1/tickets` | practice | New ticket, optionally with `"attachments": [upload ids]`. `201 {"id"}`. |
+| `GET /v1/tickets/{id}/attachments/{n}` | practice | Download an attachment of one of its **own** tickets; any other is `404`. |
+| `GET /v1/tickets` | practice | The practice's own tickets: `id, created_at, type, subject, message, questionnaire, status, replies, attachments`. Never the `admin_note` or the reply email. |
 | `POST /v1/tickets/{id}/replies` (`{"message"}`) | practice | Reply on one of its **own** tickets; any other id answers `404`. Returns the ticket as above. |
 | `GET /admin/api/tickets[?status=open\|done][&questionnaire=<id>]` | admin | All tickets with every field, open first. `questionnaire=` (empty) selects the general ones. |
 | `PATCH /admin/api/tickets/{id}` (`{"status"?, "admin_note"?}`) | admin | Status and internal note. |
 | `POST /admin/api/tickets/{id}/replies` (`{"message"}`) | admin | Admin reply; the practice sees it in the app. Returns the full ticket. |
+| `GET /admin/api/tickets/{id}/attachments/{n}` | admin | Download an attachment. |
 | `GET /admin/api/notify` | admin | `{"channels": ["discord"…], "public_url"}`: which notification channels are set up, never their secrets. |
 | `POST /admin/api/notify/test` | admin | Sends a test message to every channel: `{"results": [{channel, ok, error}…]}`; `409` when none is set up. |
 
@@ -213,6 +216,29 @@ Practices send questions, bug reports, feedback and wishes from the app (Einstel
 - `/admin` → **Feedback** lists the tickets with the last activity and who wrote last; the dialog shows the thread, a reply box and the internal note. `/admin#ticket-12` opens ticket 12 directly (after the login, if needed).
 - Ticket files written before replies existed load unchanged (no `replies` key means an empty thread).
 
+#### Attachments and questionnaire requests
+
+Practices send new questionnaires through the type **Fragebogen anfragen** (`questionnaire_request`): the subject is the questionnaire's name, the message describes it (use, age group, scoring notes), and the blank form, scoring sheet or manual pages come as attachments. Attachments work on every ticket type, not on replies.
+
+- Allowed: PDF, JPEG, PNG and HEIC/HEIF, decided by the file's first bytes (magic bytes), never by its name. Anything else answers `415`.
+- Limits, the same in app and server (`crates/engine/src/attachment.rs`): **25 MB per file, 10 files and 100 MB per ticket**. A larger file answers `413` while it streams in. Each practice may start 60 uploads per hour (`429`). Only the upload route accepts a large body; every other route keeps its limit.
+- Flow: the app uploads each file on its own (`POST /v1/uploads`, with progress), then sends the ticket with the upload ids. The ticket is created only when every id is a finished upload of the same practice and the limits hold. The server moves the files into the ticket's folder and then writes the ticket file. That write is the commit point: if it fails, the files go back to staging and no ticket exists. A failed upload stops the app before the ticket. A retry sends only the files that are missing.
+- Unused uploads stay in staging for 24 hours. When a practice has 10 files or 100 MB waiting, its oldest unused upload is dropped to make room, so an abandoned attempt never blocks the next one.
+- File names are display text only: the server keeps the last path component without control characters and quotes (at most 120 characters, with an extension that matches the type) and stores the files by number. Downloads send the stored type, `Content-Disposition: attachment` and `X-Content-Type-Options: nosniff`. File names and contents are never logged; the log line names only the route (`/v1/uploads`).
+- **Disk safety:** an upload is refused with `507` and „zu wenig freien Speicher“ when it would leave less than 1 GiB free on the data volume. Set `KREUZCHEN_MIN_FREE_MB` to change the reserve (`0` only checks that the file itself fits).
+- Storage in the data directory:
+
+  ```
+  tickets/000014.json                 the ticket, with "attachments": [{id, name, size, type}]
+  tickets/000014/attachments/1.pdf    its files, named by number
+  uploads/<id>.bin + <id>.json        finished uploads waiting for their ticket
+  uploads/<id>.part                   an upload in progress
+  ```
+
+  At start and before each upload the server deletes `.part` files and incomplete uploads older than an hour, unused uploads older than 24 hours, and ticket folders that have no ticket file (a creation that died before its commit).
+- **Backups:** attachments live in the data volume next to the tickets. Back up the whole data directory (`tickets/` with its subfolders); `uploads/` holds only temporary files.
+- Practices see the names and sizes of their own tickets' attachments under „Meine Anfragen“ and can save them again. `/admin` → Feedback filters by type („Fragebogen-Anfragen“) and lists each ticket's attachments with type, size and a download button.
+
 ### Notifications
 
 The server can push a short notice when a practice creates a ticket or replies on one. Admin replies and admin status changes never notify. Each channel is optional and set through environment variables only (never in `config.yaml`); empty counts as unset. The startup line names the active channels (`notify discord,telegram` or `notify off`), and `/admin` → Feedback shows them with a **Testnachricht senden** button.
@@ -221,10 +247,10 @@ The server can push a short notice when a practice creates a ticket or replies o
 |---|---|
 | `KREUZCHEN_DISCORD_WEBHOOK_URL` | Discord incoming webhook. `POST {"content", "allowed_mentions": {"parse": []}}`. |
 | `KREUZCHEN_TELEGRAM_BOT_TOKEN` + `KREUZCHEN_TELEGRAM_CHAT_ID` | Telegram Bot API `sendMessage` (`{"chat_id", "text"}`). Both or neither: one alone stops the server at start. |
-| `KREUZCHEN_NOTIFY_WEBHOOK_URL` | Generic JSON webhook: `POST {"event": "new_ticket"\|"new_reply"\|"test", "ticket_id", "practice", "type", "questionnaire": {id, title, version}\|null, "url"}`. |
+| `KREUZCHEN_NOTIFY_WEBHOOK_URL` | Generic JSON webhook: `POST {"event": "new_ticket"\|"new_reply"\|"test", "ticket_id", "practice", "type", "questionnaire": {id, title, version}\|null, "attachments": {count, bytes}, "url"}`. |
 | `KREUZCHEN_PUBLIC_URL` | Base URL of this server, e.g. `https://bibliothek.example.org`. Notices link to `<url>/admin#ticket-12`. Unset: notices have no link. |
 
-**Privacy: a notice carries metadata and the link only**, for example `Neues Ticket #12 – praxis_mitsche – Fehler – SRS-2 4–18 (v2)` or `Neue Antwort auf Ticket #12 – praxis_mitsche`. The subject, the message, replies and the reply email are never sent to Discord, Telegram or the webhook; read them in `/admin` behind the link. The tests in `crates/registry/src/notify.rs` and `crates/registry/tests/notify.rs` check every request body for that.
+**Privacy: a notice carries metadata and the link only**, for example `Neues Ticket #12 – praxis_mitsche – Fehler – SRS-2 4–18 (v2)`, `Neue Fragebogen-Anfrage #14 – praxis_mitsche – 4 Anhänge (12 MB)` or `Neue Antwort auf Ticket #12 – praxis_mitsche`. The subject (for a request: the questionnaire's name), the message, replies, the reply email and attachment names or contents are never sent to Discord, Telegram or the webhook; read them in `/admin` behind the link. The tests in `crates/registry/src/notify.rs` and `crates/registry/tests/notify.rs` check every request body for that.
 
 Delivery never blocks or fails the ticket request: it starts in the background once the ticket is stored, with a 10-second timeout per attempt and up to three retries (after 2, 10 and 30 seconds) on network errors, `429` and `5xx`. Other errors are not retried. A notice that still fails is dropped and logged as `notify <channel>: Ticket #12 nicht zugestellt (… Versuche): <status>`. Logs and the test button's errors contain the channel and the HTTP status, never the token or the webhook URL. Notices are not stored, so one sent while the server restarts can be lost; the ticket itself is safe.
 

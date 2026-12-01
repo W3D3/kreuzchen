@@ -37,7 +37,7 @@ fn app() -> (Router, tempfile::TempDir) {
         .unwrap();
     }
     let reg = load(dir.path()).unwrap();
-    (router(reg, None, None, Default::default()), dir)
+    (router(reg, None, None, Default::default(), 0), dir)
 }
 
 fn basic(user: &str, key: &str) -> String {

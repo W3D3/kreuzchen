@@ -1,5 +1,5 @@
 use crate::{
-    Paths,
+    Paths, attachments,
     definitions::{self, DefinitionEntry, OpenedDefinition, Summary},
     editor,
     registry::{
@@ -396,6 +396,7 @@ pub async fn send_ticket(
     paths: State<'_, Paths>,
     form: TicketForm,
     questionnaire: Option<QRef>,
+    attachments: Vec<String>,
 ) -> Result<u64, String> {
     let c = registry::load_connection(&paths.data).ok_or(NOT_CONNECTED)?;
     let version = app.package_info().version.to_string();
@@ -404,8 +405,45 @@ pub async fn send_ticket(
         questionnaire: questionnaire.as_ref(),
         app_version: &version,
         os: std::env::consts::OS,
+        attachments: &attachments,
     };
     registry::send_ticket(&c, &ticket).await
+}
+
+/// Size and type (by content) of picked files, before anything is sent.
+#[tauri::command]
+pub fn inspect_attachments(paths: Vec<String>) -> Vec<attachments::FileCheck> {
+    paths
+        .iter()
+        .map(|p| attachments::check_file(std::path::Path::new(p)))
+        .collect()
+}
+
+/// Uploads one file for the next ticket; `on_progress` gets the bytes sent so far.
+#[tauri::command]
+pub async fn upload_attachment(
+    paths: State<'_, Paths>,
+    path: String,
+    on_progress: tauri::ipc::Channel<u64>,
+) -> Result<attachments::Attachment<String>, String> {
+    let c = registry::load_connection(&paths.data).ok_or(NOT_CONNECTED)?;
+    attachments::upload_attachment(&c, std::path::Path::new(&path), move |n| {
+        let _ = on_progress.send(n);
+    })
+    .await
+}
+
+/// Saves attachment `n` of the practice's own ticket `ticket` to `dest`.
+#[tauri::command]
+pub async fn download_attachment(
+    paths: State<'_, Paths>,
+    ticket: u64,
+    n: u64,
+    dest: String,
+) -> Result<(), String> {
+    let c = registry::load_connection(&paths.data).ok_or(NOT_CONNECTED)?;
+    let bytes = attachments::download_attachment(&c, ticket, n).await?;
+    fs::write(&dest, bytes).map_err(|e| format!("Speichern fehlgeschlagen: {e}"))
 }
 
 #[tauri::command]

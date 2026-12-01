@@ -1,7 +1,7 @@
-import type { DefinitionEntry, QRef, TicketForm, TicketKind, TicketSummary } from "./types";
+import type { DefinitionEntry, FileCheck, QRef, TicketForm, TicketKind, TicketSummary, Uploaded } from "./types";
 
-export const KINDS: [TicketKind, string][] = [["question", "Frage"], ["bug", "Fehler melden"], ["feedback", "Feedback"], ["wish", "Wunsch"]];
-export const kindLabel = (k: TicketKind) => KINDS.find(([v]) => v === k)?.[1] ?? k;
+export const KINDS: [TicketKind, string][] = [["question", "Frage"], ["bug", "Fehler melden"], ["feedback", "Feedback"], ["wish", "Wunsch"], ["questionnaire_request", "Fragebogen anfragen"]];
+export const kindLabel = (k: TicketKind) => (k === "questionnaire_request" ? "Fragebogen-Anfrage" : (KINDS.find(([v]) => v === k)?.[1] ?? k));
 export const statusLabel = (s: "open" | "done") => (s === "open" ? "offen" : "erledigt");
 
 /** The questionnaire reference of an installed definition: id, title, version and hash, nothing else. */
@@ -76,3 +76,89 @@ export const ticketsSeen = {
     }
   },
 };
+
+// Same limits as the server (kreuzchen_engine::attachment).
+export const MAX_FILE = 25 * 1024 * 1024;
+export const MAX_FILES = 10;
+export const MAX_TOTAL = 100 * 1024 * 1024;
+export const FILE_TYPES = ["pdf", "jpg", "jpeg", "png", "heic", "heif"];
+
+/** `340 KB`, `2,5 MB`, `12 MB`. */
+export function formatSize(bytes: number) {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  const mb = bytes / (1024 * 1024);
+  return `${mb < 10 ? mb.toFixed(1).replace(".", ",") : Math.round(mb)} MB`;
+}
+
+/** A file picked for the next ticket, with its upload state. */
+export interface PendingFile extends FileCheck {
+  /** Bytes sent so far in the current attempt. */
+  sent: number;
+  /** Upload id once on the server; a retry skips it. */
+  upload: string | null;
+  uploadError: string | null;
+}
+
+/** `files` plus the newly checked ones; a path already in the list is not added twice. */
+export const addFiles = (files: PendingFile[], checks: FileCheck[]): PendingFile[] => [
+  ...files,
+  ...checks.filter((c, i) => !files.some((f) => f.path === c.path) && checks.findIndex((x) => x.path === c.path) === i).map((c) => ({ ...c, sent: 0, upload: null, uploadError: null })),
+];
+
+export const totalSize = (files: PendingFile[]) => files.reduce((n, f) => n + f.size, 0);
+
+/** What keeps the list from being sent as a whole (count or total size); per-file problems are on the files. */
+export function listProblem(files: PendingFile[]): string | null {
+  if (files.length > MAX_FILES) return `Höchstens ${MAX_FILES} Dateien je Anfrage – bitte ${files.length - MAX_FILES} entfernen.`;
+  if (totalSize(files) > MAX_TOTAL) return `Zusammen höchstens ${formatSize(MAX_TOTAL)} – bitte Dateien entfernen.`;
+  return null;
+}
+
+export const sendable = (files: PendingFile[]) => listProblem(files) === null && files.every((f) => !f.error);
+
+/** Share of all bytes on the server, 0–1. */
+export function overallProgress(files: PendingFile[]) {
+  const total = totalSize(files);
+  return total ? files.reduce((n, f) => n + (f.upload ? f.size : Math.min(f.sent, f.size)), 0) / total : 1;
+}
+
+/**
+ * Uploads every file not yet on the server, one at a time, then creates the ticket with all of
+ * them. A failed file keeps its error and stops the ticket; the others stay uploaded so a retry
+ * sends only what is missing. A failed ticket keeps the uploads (e.g. after a 429), unless the
+ * server reports one of them gone (`attachments[i]: … nicht gefunden oder abgelaufen`): then all
+ * are uploaded again, as an evicted upload rarely goes alone. `files` is mutated so the UI can
+ * follow along.
+ */
+export async function sendWithFiles(
+  files: PendingFile[],
+  upload: (path: string, onProgress: (sent: number) => void) => Promise<Uploaded>,
+  send: (ids: string[]) => Promise<number>,
+): Promise<number | null> {
+  let failed = false;
+  for (const f of files) {
+    if (f.upload) continue;
+    f.uploadError = null;
+    f.sent = 0;
+    try {
+      f.upload = (await upload(f.path, (n) => (f.sent = n))).id;
+      f.sent = f.size;
+    } catch (e) {
+      f.uploadError = String(e);
+      f.sent = 0;
+      failed = true;
+    }
+  }
+  if (failed) return null;
+  try {
+    return await send(files.map((f) => f.upload as string));
+  } catch (e) {
+    if (String(e).includes("attachments[")) {
+      for (const f of files) {
+        f.upload = null;
+        f.sent = 0;
+      }
+    }
+    throw e;
+  }
+}

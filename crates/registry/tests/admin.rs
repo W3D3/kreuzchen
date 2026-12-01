@@ -35,7 +35,13 @@ fn setup(token: Option<&str>) -> (Router, tempfile::TempDir) {
         fs::write(dir.path().join(format!("definitions/{id}.yaml")), def(id)).unwrap();
     }
     (
-        router(load(dir.path()).unwrap(), token, None, Default::default()),
+        router(
+            load(dir.path()).unwrap(),
+            token,
+            None,
+            Default::default(),
+            0,
+        ),
         dir,
     )
 }

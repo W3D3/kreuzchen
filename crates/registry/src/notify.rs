@@ -124,18 +124,38 @@ fn kind_label(k: Kind) -> &'static str {
         Kind::Bug => "Fehler",
         Kind::Feedback => "Feedback",
         Kind::Wish => "Wunsch",
+        Kind::QuestionnaireRequest => "Fragebogen-Anfrage",
     }
+}
+
+/// `4 Anhänge (12 MB)`: count and total size only, never names.
+fn files_label(t: &Ticket) -> String {
+    let n = t.attachments.len();
+    let mb = t.attachments.iter().map(|a| a.size).sum::<u64>() as f64 / (1024.0 * 1024.0);
+    let size = if mb < 10.0 {
+        format!("{mb:.1}").replace('.', ",")
+    } else {
+        format!("{mb:.0}")
+    };
+    format!(
+        "{n} {} ({size} MB)",
+        if n == 1 { "Anhang" } else { "Anhänge" }
+    )
 }
 
 fn link(public_url: Option<&str>, hash: &str) -> Option<String> {
     public_url.map(|u| format!("{}/admin#{hash}", u.trim_end_matches('/')))
 }
 
-/// The notice for a ticket event: number, practice, type and questionnaire, plus the link.
+/// The notice for a ticket event: number, practice, type, questionnaire and the attachments'
+/// count and size, plus the link. A questionnaire request's name is the practice's text: left out.
 pub(crate) fn notice(event: Event, t: &Ticket, public_url: Option<&str>) -> Notice {
     let url = link(public_url, &format!("ticket-{}", t.id));
-    let text = match event {
+    let mut text = match event {
         Event::NewReply => format!("Neue Antwort auf Ticket #{} – {}", t.id, t.practice),
+        Event::NewTicket if t.kind == Kind::QuestionnaireRequest => {
+            format!("Neue Fragebogen-Anfrage #{} – {}", t.id, t.practice)
+        }
         Event::NewTicket => format!(
             "Neues Ticket #{} – {} – {} – {}",
             t.id,
@@ -149,12 +169,16 @@ pub(crate) fn notice(event: Event, t: &Ticket, public_url: Option<&str>) -> Noti
                 ))
         ),
     };
+    if event == Event::NewTicket && !t.attachments.is_empty() {
+        text = format!("{text} – {}", files_label(t));
+    }
     let data = json!({
         "event": if event == Event::NewReply { "new_reply" } else { "new_ticket" },
         "ticket_id": t.id,
         "practice": t.practice,
         "type": t.kind,
         "questionnaire": t.questionnaire.as_ref().map(|q| json!({"id": q.id, "title": q.title, "version": q.version})),
+        "attachments": {"count": t.attachments.len(), "bytes": t.attachments.iter().map(|a| a.size).sum::<u64>()},
         "url": url,
     });
     Notice { text, url, data }
@@ -164,7 +188,7 @@ pub(crate) fn test_notice(public_url: Option<&str>) -> Notice {
     let url = link(public_url, "tickets");
     Notice {
         text: "Testnachricht vom Bibliotheksserver – Benachrichtigungen sind eingerichtet.".into(),
-        data: json!({"event": "test", "ticket_id": null, "practice": null, "type": null, "questionnaire": null, "url": url}),
+        data: json!({"event": "test", "ticket_id": null, "practice": null, "type": null, "questionnaire": null, "attachments": null, "url": url}),
         url,
     }
 }
@@ -312,14 +336,31 @@ impl Notifier {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tickets::{Author, QRef, Reply, Status};
+    use crate::tickets::{Attachment, Author, QRef, Reply, Status};
 
-    const SECRETS: [&str; 4] = [
+    const SECRETS: [&str; 5] = [
         "GEHEIMER BETREFF",
         "Nachricht mit Patientendaten",
         "antwort@example.org",
         "Antworttext der Praxis",
+        "Geheimer Dateiname",
     ];
+
+    /// A questionnaire request with two attachments of 3 MiB and 9 MiB.
+    fn request() -> Ticket {
+        let file = |id, size| Attachment {
+            id,
+            name: format!("{} {id}.pdf", SECRETS[4]),
+            size,
+            mime: "application/pdf".into(),
+        };
+        Ticket {
+            kind: Kind::QuestionnaireRequest,
+            questionnaire: None,
+            attachments: vec![file(1, 3 << 20), file(2, 9 << 20)],
+            ..ticket(false)
+        }
+    }
 
     fn ticket(questionnaire: bool) -> Ticket {
         Ticket {
@@ -346,6 +387,7 @@ mod tests {
                 created_at: "2026-11-26T11:00:00Z".into(),
                 message: SECRETS[3].into(),
             }],
+            attachments: Vec::new(),
         }
     }
 
@@ -384,6 +426,20 @@ mod tests {
         assert!(notice(Event::NewTicket, &ticket(false), None)
             .text
             .ends_with("– Fehler – Allgemein"));
+        assert_eq!(
+            notice(Event::NewTicket, &request(), None).text,
+            "Neue Fragebogen-Anfrage #12 – praxis_mitsche – 2 Anhänge (12 MB)"
+        );
+        let mut one = request();
+        one.attachments.truncate(1);
+        one.kind = Kind::Bug;
+        assert!(notice(Event::NewTicket, &one, None)
+            .text
+            .ends_with("– Fehler – Allgemein – 1 Anhang (3,0 MB)"));
+        assert_eq!(
+            notice(Event::NewTicket, &request(), None).data["attachments"],
+            json!({"count": 2, "bytes": 12 << 20})
+        );
     }
 
     #[test]
@@ -394,6 +450,7 @@ mod tests {
                 for n in [
                     notice(Event::NewTicket, &ticket(q), public_url),
                     notice(Event::NewReply, &ticket(q), public_url),
+                    notice(Event::NewTicket, &request(), public_url),
                     test_notice(public_url),
                 ] {
                     for ch in [Channel::Discord, Channel::Telegram, Channel::Webhook] {
@@ -428,6 +485,7 @@ mod tests {
             body,
             json!({"event": "new_ticket", "ticket_id": 12, "practice": "praxis_mitsche", "type": "bug",
                    "questionnaire": {"id": "srs2", "title": "SRS-2 4–18", "version": "2"},
+                   "attachments": {"count": 0, "bytes": 0},
                    "url": "https://bib.example/admin#ticket-12"})
         );
     }

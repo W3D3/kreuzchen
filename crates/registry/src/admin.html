@@ -98,6 +98,11 @@
   .meta dt { color: var(--muted); }
   .meta dd { margin: 0; overflow-wrap: anywhere; }
   .thread { display: grid; gap: .6rem; }
+  .files { display: grid; gap: .3rem; }
+  .files h3 { font-size: .95rem; margin: 0; }
+  .files ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .3rem; }
+  .files li { display: flex; gap: .75rem; align-items: center; font-size: .9rem; }
+  .files .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .thread .who { font-size: .85rem; color: var(--muted); margin-bottom: .2rem; }
   .thread .admin .msg { background: var(--accent-soft); }
   .notify { padding: .9rem 1rem; margin-bottom: 1rem; display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
@@ -171,6 +176,8 @@
         <div class="filters">
           <label for="f-status">Status</label>
           <select id="f-status"><option value="open">Offen</option><option value="done">Erledigt</option><option value="">Alle</option></select>
+          <label for="f-type">Art</label>
+          <select id="f-type"><option value="">Alle</option><option value="questionnaire_request">Fragebogen-Anfragen</option><option value="question">Fragen</option><option value="bug">Fehler</option><option value="feedback">Feedback</option><option value="wish">Wünsche</option></select>
           <label for="f-questionnaire">Fragebogen</label>
           <select id="f-questionnaire"></select>
         </div>
@@ -216,6 +223,7 @@
 <dialog id="dlg-ticket"><form id="ticket-form">
   <h2 id="ticket-title"></h2>
   <dl class="meta" id="ticket-meta"></dl>
+  <div class="files" id="ticket-files" hidden><h3>Anhänge</h3><ul id="ticket-file-list"></ul></div>
   <div class="thread" id="ticket-thread"></div>
   <div class="field">
     <label for="ticket-reply">Antwort an die Praxis</label>
@@ -244,7 +252,9 @@ const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.crea
 let data = { practices: [], questionnaires: [] };
 let tickets = [];
 const WHO = { practice: "Praxis", admin: "Admin" };
-const TYPES = { question: "Frage", bug: "Fehler", feedback: "Feedback", wish: "Wunsch" };
+const TYPES = { question: "Frage", bug: "Fehler", feedback: "Feedback", wish: "Wunsch", questionnaire_request: "Fragebogen-Anfrage" };
+const FILE_TYPES = { "application/pdf": "PDF", "image/jpeg": "JPEG", "image/png": "PNG", "image/heic": "HEIC", "image/heif": "HEIF" };
+const size = (n) => (n < 1048576 ? Math.max(1, Math.round(n / 1024)) + " KB" : (n / 1048576).toFixed(1).replace(".", ",") + " MB");
 const TABS = ["questionnaires", "practices", "tickets"];
 let git = false;
 const GIT_MODE = "Im Git-Modus nicht verfügbar – Änderungen bitte im Repository vornehmen.";
@@ -434,8 +444,8 @@ function drawTickets() {
   $("f-questionnaire").replaceChildren(el("option", { value: "*", textContent: "Alle" }), el("option", { value: "", textContent: "Allgemein" }),
     ...[...seen].sort((a, b) => a[1].localeCompare(b[1], "de")).map(([id, title]) => el("option", { value: id, textContent: title })));
   $("f-questionnaire").value = chosen && [...$("f-questionnaire").options].some((o) => o.value === chosen) ? chosen : "*";
-  const status = $("f-status").value, q = $("f-questionnaire").value;
-  const shown = tickets.filter((t) => (!status || t.status === status) && (q === "*" || (t.questionnaire?.id ?? "") === q));
+  const status = $("f-status").value, q = $("f-questionnaire").value, type = $("f-type").value;
+  const shown = tickets.filter((t) => (!status || t.status === status) && (!type || t.type === type) && (q === "*" || (t.questionnaire?.id ?? "") === q));
   if (!shown.length) return $("t-card").replaceChildren(el("div", { className: "empty" }, el("p", { className: "muted", textContent: tickets.length ? "Keine Anfragen für diesen Filter." : "Noch keine Anfragen." })));
   $("t-card").replaceChildren(table(["Nr.", "Letzte Aktivität", "Praxis", "Art", "Betreff", "Fragebogen", "Status"], shown.map((t) => {
     const l = last(t);
@@ -444,7 +454,7 @@ function drawTickets() {
       el("td", {}, el("div", { textContent: new Date(l.created_at).toLocaleString("de") }), el("div", { className: "hint", textContent: WHO[l.author] + (t.replies.length ? " · " + (t.replies.length + 1) + " Nachrichten" : "") })),
       el("td", { className: "mono", textContent: t.practice }),
       el("td", { textContent: TYPES[t.type] || t.type }),
-      el("td", { textContent: t.subject }),
+      el("td", {}, el("div", { textContent: t.subject }), ...(t.attachments?.length ? [el("div", { className: "hint", textContent: t.attachments.length + (t.attachments.length === 1 ? " Anhang" : " Anhänge") })] : [])),
       el("td", t.questionnaire ? { textContent: t.questionnaire.title } : { className: "muted", textContent: "allgemein" }),
       el("td", {}, statusBadge(t.status)));
     tr.onclick = () => openTicket(t);
@@ -457,6 +467,7 @@ const last = (t) => t.replies.at(-1) ?? { author: "practice", created_at: t.crea
 const statusBadge = (s) => el("span", { className: "status " + s, textContent: s === "open" ? "offen" : "erledigt" });
 $("f-status").onchange = drawTickets;
 $("f-questionnaire").onchange = drawTickets;
+$("f-type").onchange = drawTickets;
 
 function drawNotify(n) {
   const names = { discord: "Discord", telegram: "Telegram", webhook: "Webhook" };
@@ -507,8 +518,35 @@ function drawTicket(t) {
     el("div", { className: "who", textContent: WHO[author] + " · " + new Date(at).toLocaleString("de") }),
     el("pre", { className: "msg", textContent: message }));
   $("ticket-thread").replaceChildren(entry("practice", t.created_at, t.message), ...t.replies.map((r) => entry(r.author, r.created_at, r.message)));
+  const files = t.attachments || [];
+  $("ticket-files").hidden = !files.length;
+  $("ticket-file-list").replaceChildren(...files.map((a) => {
+    const button = el("button", { className: "btn", type: "button", textContent: "Herunterladen" });
+    button.onclick = () => downloadAttachment(t, a, button);
+    return el("li", {}, el("span", { className: "name", textContent: a.name }), el("span", { className: "muted", textContent: (FILE_TYPES[a.type] || a.type) + " · " + size(a.size) }), button);
+  }));
   $("ticket-note").value = t.admin_note;
   $("ticket-toggle").textContent = t.status === "open" ? "Als erledigt markieren" : "Wieder öffnen";
+}
+
+// The token travels in a header, so a plain link cannot fetch the file: fetch it, then save the blob.
+async function downloadAttachment(t, a, button) {
+  button.disabled = true;
+  $("ticket-error").hidden = true;
+  try {
+    const r = await fetch("/admin/api/tickets/" + t.id + "/attachments/" + a.id, { headers: { Authorization: "Bearer " + sessionStorage.getItem(KEY) } });
+    if (r.status === 401) return logout("Das Token ist ungültig.");
+    if (!r.ok) throw new ApiError(r.status, await r.text());
+    const url = URL.createObjectURL(await r.blob());
+    const link = el("a", { href: url, download: a.name });
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  } catch (e) {
+    $("ticket-error").textContent = "Download fehlgeschlagen. " + (e?.status === 404 ? "Die Datei fehlt auf dem Server." : e?.message || "");
+    $("ticket-error").hidden = false;
+  } finally { button.disabled = false; }
 }
 
 function storeTicket(t) {
