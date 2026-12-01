@@ -2,6 +2,7 @@ use std::{
     fs,
     path::{Path, PathBuf},
 };
+mod attachments;
 mod commands;
 mod definitions;
 mod editor;

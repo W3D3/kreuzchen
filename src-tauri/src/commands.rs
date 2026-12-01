@@ -1,5 +1,5 @@
 use crate::{
-    Paths,
+    Paths, attachments,
     definitions::{self, DefinitionEntry, OpenedDefinition, Summary},
     editor,
     registry::{
@@ -412,10 +412,10 @@ pub async fn send_ticket(
 
 /// Size and type (by content) of picked files, before anything is sent.
 #[tauri::command]
-pub fn inspect_attachments(paths: Vec<String>) -> Vec<registry::FileCheck> {
+pub fn inspect_attachments(paths: Vec<String>) -> Vec<attachments::FileCheck> {
     paths
         .iter()
-        .map(|p| registry::check_file(std::path::Path::new(p)))
+        .map(|p| attachments::check_file(std::path::Path::new(p)))
         .collect()
 }
 
@@ -425,9 +425,9 @@ pub async fn upload_attachment(
     paths: State<'_, Paths>,
     path: String,
     on_progress: tauri::ipc::Channel<u64>,
-) -> Result<registry::Attachment<String>, String> {
+) -> Result<attachments::Attachment<String>, String> {
     let c = registry::load_connection(&paths.data).ok_or(NOT_CONNECTED)?;
-    registry::upload_attachment(&c, std::path::Path::new(&path), move |n| {
+    attachments::upload_attachment(&c, std::path::Path::new(&path), move |n| {
         let _ = on_progress.send(n);
     })
     .await
@@ -442,7 +442,7 @@ pub async fn download_attachment(
     dest: String,
 ) -> Result<(), String> {
     let c = registry::load_connection(&paths.data).ok_or(NOT_CONNECTED)?;
-    let bytes = registry::download_attachment(&c, ticket, n).await?;
+    let bytes = attachments::download_attachment(&c, ticket, n).await?;
     fs::write(&dest, bytes).map_err(|e| format!("Speichern fehlgeschlagen: {e}"))
 }
 
