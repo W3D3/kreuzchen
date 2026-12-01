@@ -36,8 +36,8 @@ pub(crate) struct Staged {
     pub size: u64,
     #[serde(rename = "type")]
     pub mime: String,
-    /// Unix seconds.
-    pub created: u64,
+    /// Unix nanoseconds: orders a practice's uploads for eviction (seconds tie within a burst).
+    pub created_ns: u64,
 }
 
 pub(crate) fn fail(status: StatusCode, msg: impl Into<String>) -> Fail {
@@ -48,10 +48,10 @@ fn internal(e: impl ToString) -> Fail {
     fail(StatusCode::INTERNAL_SERVER_ERROR, e.to_string())
 }
 
-fn now_secs() -> u64 {
+fn now_ns() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs())
+        .map_or(0, |d| d.as_nanos() as u64)
 }
 
 /// 32 random hex digits; the only part of a client-visible upload id that touches the disk.
@@ -123,7 +123,7 @@ impl Staging {
             .filter_map(|e| self.get(e.file_name().to_str()?.strip_suffix(".json")?))
             .filter(|s| s.practice == practice)
             .collect();
-        out.sort_by_key(|s| s.created);
+        out.sort_by_key(|s| s.created_ns);
         out
     }
 
@@ -188,7 +188,7 @@ impl Staging {
             name: attachment::clean_name(name, kind),
             size,
             mime: kind.mime.to_owned(),
-            created: now_secs(),
+            created_ns: now_ns(),
         };
         let done = fs::rename(&part, self.path(&id, "bin"))
             .map_err(internal)

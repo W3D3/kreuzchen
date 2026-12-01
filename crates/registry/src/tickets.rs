@@ -329,9 +329,11 @@ impl Tickets {
             match self.staging.get(sid).filter(|s| s.practice == practice) {
                 Some(s) if !staged.iter().any(|x: &Staged| x.id == s.id) => staged.push(s),
                 Some(_) => return Err(bad("attachments: Datei doppelt angegeben")),
-                None => return Err(bad(format!(
+                None => {
+                    return Err(bad(format!(
                     "attachments[{i}]: Datei nicht gefunden oder abgelaufen – bitte erneut senden"
-                ))),
+                )))
+                }
             }
         }
         if staged.iter().map(|s| s.size).sum::<u64>() > MAX_TOTAL {
