@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use tokio::io::AsyncWriteExt;
 
 use crate::config::write_atomic;
-use crate::tickets::{Attachment, Fail};
+use crate::tickets::{internal, Attachment, Fail};
 
 /// Free space kept on the data volume by default; uploads that would eat into it are refused.
 pub const MIN_FREE: u64 = 1024 * 1024 * 1024;
@@ -44,8 +44,12 @@ pub(crate) fn fail(status: StatusCode, msg: impl Into<String>) -> Fail {
     (status, msg.into())
 }
 
-fn internal(e: impl ToString) -> Fail {
-    fail(StatusCode::INTERNAL_SERVER_ERROR, e.to_string())
+/// 413 for a file over `MAX_FILE`, whether its declared length says so or the stream shows it.
+pub(crate) fn too_big() -> Fail {
+    fail(
+        StatusCode::PAYLOAD_TOO_LARGE,
+        format!("Datei zu groß: höchstens {} MB", MAX_FILE / 1024 / 1024),
+    )
 }
 
 fn now_ns() -> u64 {
@@ -202,12 +206,6 @@ impl Staging {
     }
 
     async fn stream(&self, part: &Path, mut body: Body) -> Result<(u64, attachment::Kind), Fail> {
-        let too_big = || {
-            fail(
-                StatusCode::PAYLOAD_TOO_LARGE,
-                format!("Datei zu groß: höchstens {} MB", MAX_FILE / 1024 / 1024),
-            )
-        };
         let mut f = tokio::fs::File::create(part).await.map_err(internal)?;
         let mut head = Vec::with_capacity(SNIFF_LEN);
         let mut kind = None;

@@ -179,7 +179,7 @@ fn bad(msg: impl Into<String>) -> Fail {
     (StatusCode::BAD_REQUEST, msg.into())
 }
 
-fn internal(e: impl ToString) -> Fail {
+pub(crate) fn internal(e: impl ToString) -> Fail {
     (StatusCode::INTERNAL_SERVER_ERROR, e.to_string())
 }
 
@@ -288,13 +288,7 @@ impl Tickets {
     ) -> Result<Staged, Fail> {
         let incoming = length.unwrap_or(attachment::MAX_FILE);
         if incoming > attachment::MAX_FILE {
-            return Err(attachments::fail(
-                StatusCode::PAYLOAD_TOO_LARGE,
-                format!(
-                    "Datei zu groß: höchstens {} MB",
-                    attachment::MAX_FILE / 1024 / 1024
-                ),
-            ));
+            return Err(attachments::too_big());
         }
         {
             let mut sent = self.lock.lock().await;
