@@ -14,11 +14,15 @@ export function techReducer(s: TechState, ev: TechEvent): TechState {
 
 export const isTech = (s: TechState) => s.held || s.toggled;
 
+/** Whether technician mode is on, for layout that depends on the technician tab. */
+export const tech = $state({ on: false });
+
 export function installTech(): void {
   let s: TechState = { held: false, toggled: false };
   const apply = (ev: TechEvent) => {
     s = techReducer(s, ev);
-    document.body.classList.toggle("tech", isTech(s));
+    tech.on = isTech(s);
+    document.body.classList.toggle("tech", tech.on);
   };
   const key = (type: "down" | "up") => (e: KeyboardEvent) => {
     if (e.key === "Alt") e.preventDefault(); // keep the window menu from grabbing focus
