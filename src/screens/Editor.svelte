@@ -130,7 +130,8 @@
     fields: "grid-cols-[9rem_minmax(0,1fr)_9rem_8rem_7.5rem]",
     scales: "grid-cols-[9rem_minmax(0,1fr)_6rem_7.5rem]",
     derived: "grid-cols-[9rem_minmax(0,1fr)_10rem_6rem_7.5rem]",
-    items: "grid-cols-[4.5rem_minmax(0,1fr)_10rem_7rem_8.5rem_7.5rem]",
+    // Below 1100px the question text gets its own line after Nr. / ID, the rest moves to a second line (same order).
+    items: "grid-cols-[4.5rem_minmax(0,1fr)_10rem_7rem_8.5rem_7.5rem] max-[1100px]:grid-cols-[4.5rem_minmax(0,1fr)_7rem_8.5rem_7.5rem] max-[1100px]:[&>:nth-child(2)]:col-span-4 max-[1100px]:[&>:nth-child(3)]:col-start-2",
     result: "grid-cols-[minmax(0,1fr)_7.5rem]",
     rules: "grid-cols-[9rem_minmax(0,1fr)_12rem_7.5rem]",
     cond: "grid-cols-[12rem_minmax(0,1fr)_7.5rem]",
@@ -210,7 +211,7 @@
   {#if doc.mode === "yaml"}
     <textarea
       class="min-h-[70vh] w-full rounded-xl border border-input bg-card p-4 font-mono text-[15px] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-      spellcheck="false" aria-label="YAML" bind:value={doc.yaml} oninput={() => (doc.dirty = true)}></textarea>
+      spellcheck="false" wrap="off" aria-label="YAML" bind:value={doc.yaml} oninput={() => (doc.dirty = true)}></textarea>
   {:else if doc.def}
     {@const d = doc.def}
     <p class="flex items-center gap-2 text-[14px] text-muted-foreground">

@@ -131,7 +131,8 @@
       {@render tab("settings", "Einstellungen", SettingsIcon, () => go({ name: "settings" }))}
     </nav>
   </header>
-  <main class="mx-auto max-w-[56rem] p-6">
+  <!-- The editor's tables need more width than the reading screens. -->
+  <main class="mx-auto p-6 {screen.name === 'editor' ? 'max-w-[80rem]' : 'max-w-[56rem]'}">
     {#if migration}
       <Banner class="mb-6">{`Beim Übernehmen der Daten aus Kreuzchen 0.4 blieben diese Dateien unverändert:\n${migration.problems.map((p) => `• ${p}`).join("\n")}\nEine vollständige Sicherungskopie liegt im Ordner „backup-0.4-…“ in ${migration.folder}.`}</Banner>
     {/if}
