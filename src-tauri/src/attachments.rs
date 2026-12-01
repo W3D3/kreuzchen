@@ -77,6 +77,17 @@ fn upload_error(status: StatusCode, body: &[u8]) -> String {
     }
 }
 
+const FILE_MISSING: &str = "Die Datei fehlt auf dem Server.";
+
+/// German message for a failed download. The server listed the file, so it supports attachments:
+/// a 404 means the file (or its ticket) is gone, not an old server.
+fn download_error(status: StatusCode, body: &[u8]) -> String {
+    match status {
+        StatusCode::NOT_FOUND => FILE_MISSING.into(),
+        s => upload_error(s, body),
+    }
+}
+
 /// Uploads one attachment for the next ticket; `progress` sees the bytes sent so far.
 pub async fn upload_attachment(
     c: &Connection,
@@ -145,7 +156,7 @@ pub async fn download_attachment(c: &Connection, id: u64, n: u64) -> Result<Vec<
     let status = resp.status();
     let bytes = resp.bytes().await.map_err(|_| UNREACHABLE.to_string())?;
     if !status.is_success() {
-        return Err(upload_error(status, &bytes));
+        return Err(download_error(status, &bytes));
     }
     Ok(bytes.to_vec())
 }
@@ -244,6 +255,10 @@ mod tests {
             }]
         );
         assert_eq!(download_attachment(&c, 1, 1).await.unwrap(), bytes);
+        assert_eq!(
+            download_attachment(&c, 1, 9).await,
+            Err(FILE_MISSING.into())
+        );
 
         let zip = files.path().join("x.pdf");
         fs::write(&zip, b"PK\x03\x04").unwrap();
@@ -258,5 +273,7 @@ mod tests {
             "zu wenig Speicher"
         );
         assert_eq!(upload_error(StatusCode::UNAUTHORIZED, b""), WRONG_KEY);
+        assert_eq!(download_error(StatusCode::NOT_FOUND, b""), FILE_MISSING);
+        assert_eq!(download_error(StatusCode::UNAUTHORIZED, b""), WRONG_KEY);
     }
 }
