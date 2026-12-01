@@ -86,6 +86,9 @@ pub fn run() {
             commands::send_ticket,
             commands::list_tickets,
             commands::reply_ticket,
+            commands::inspect_attachments,
+            commands::upload_attachment,
+            commands::download_attachment,
             commands::migration_problems,
         ])
         .setup(|app| {

@@ -2,7 +2,8 @@ use std::sync::{Arc, RwLock};
 
 use argon2::password_hash::{rand_core::OsRng, PasswordHash, PasswordHasher, SaltString};
 use argon2::{Argon2, PasswordVerifier};
-use axum::extract::{DefaultBodyLimit, Path, Request, State};
+use axum::body::Body;
+use axum::extract::{DefaultBodyLimit, Path, Query, Request, State};
 use axum::http::{header, HeaderMap, HeaderName, HeaderValue, StatusCode};
 use axum::middleware::{from_fn_with_state, Next};
 use axum::response::{IntoResponse, Response};
@@ -14,6 +15,7 @@ use tokio::sync::{Mutex, Semaphore};
 use tower_http::set_header::SetResponseHeaderLayer;
 
 use crate::admin::{self, AdminState};
+use crate::attachments;
 use crate::notify::{Event, Notifier, Notify};
 use crate::sync::Sync;
 use crate::tickets::{self, NewReply, NewTicket, Ticket, Tickets};
@@ -34,14 +36,17 @@ struct AppState {
 /// `admin_token`: `None` (or empty) leaves every `/admin` route unmounted, so they answer 404.
 /// With a `type: github` source this also starts the sync loop (needs a Tokio runtime); `github_token`
 /// is optional for public repos. `notify` sends new tickets and practice replies to its channels.
+/// Attachment uploads are refused when they would leave less than `min_free` bytes free on the
+/// data volume (`MIN_FREE` by default).
 pub fn router(
     reg: Registry,
     admin_token: Option<&str>,
     github_token: Option<&str>,
     notify: Notify,
+    min_free: u64,
 ) -> Router {
     let source = reg.source.clone();
-    let tickets = Arc::new(Tickets::new(&reg.dir));
+    let tickets = Arc::new(Tickets::new(&reg.dir, min_free));
     let notify = Arc::new(Notifier::new(notify));
     let reg = Arc::new(RwLock::new(Arc::new(reg)));
     let write = Arc::new(Mutex::new(()));
@@ -76,6 +81,14 @@ pub fn router(
         .route(
             "/tickets/{id}/replies",
             post(reply_ticket).layer(DefaultBodyLimit::max(tickets::MAX_BODY)),
+        )
+        .route("/tickets/{id}/attachments/{n}", get(own_attachment))
+        // The only route with a large body; it streams to disk and enforces its own limit.
+        .route(
+            "/uploads",
+            post(upload).layer(DefaultBodyLimit::max(
+                kreuzchen_engine::attachment::MAX_FILE as usize,
+            )),
         )
         // shortcut: the 0.4.0 app's paths; remove once no 0.4.0 clients are left.
         .route("/fragebogen", get(list))
@@ -199,7 +212,7 @@ async fn create_ticket(
 fn own_view(t: Ticket) -> serde_json::Value {
     json!({"id": t.id, "created_at": t.created_at, "type": t.kind, "subject": t.subject,
            "message": t.message, "questionnaire": t.questionnaire, "status": t.status,
-           "replies": t.replies})
+           "replies": t.replies, "attachments": t.attachments})
 }
 
 async fn own_tickets(
@@ -227,4 +240,40 @@ async fn reply_ticket(
     let t = st.tickets.reply(id, Some(&p.user), new).await?;
     st.notify.ticket(Event::NewReply, &t);
     Ok(Json(own_view(t)))
+}
+
+#[derive(serde::Deserialize)]
+struct UploadQuery {
+    /// The file's name on the practice's computer; cleaned, shown only.
+    name: String,
+}
+
+/// One attachment as the raw request body, for a ticket created afterwards.
+/// `201 {"id", "name", "size", "type"}`.
+async fn upload(
+    State(st): State<AppState>,
+    Extension(p): Extension<Practice>,
+    Query(q): Query<UploadQuery>,
+    headers: HeaderMap,
+    body: Body,
+) -> Result<Response, tickets::Fail> {
+    let length = headers
+        .get(header::CONTENT_LENGTH)
+        .and_then(|v| v.to_str().ok()?.parse().ok());
+    let s = st.tickets.upload(&p.user, &q.name, length, body).await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(json!({"id": s.id, "name": s.name, "size": s.size, "type": s.mime})),
+    )
+        .into_response())
+}
+
+/// An attachment of one of the practice's own tickets; any other is 404.
+async fn own_attachment(
+    State(st): State<AppState>,
+    Extension(p): Extension<Practice>,
+    Path((id, n)): Path<(u64, u64)>,
+) -> Result<Response, tickets::Fail> {
+    let (a, path) = st.tickets.attachment(id, n, Some(&p.user)).await?;
+    attachments::serve(&a, &path).await
 }

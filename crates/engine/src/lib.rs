@@ -1,3 +1,4 @@
+pub mod attachment;
 pub mod expr;
 mod grade;
 pub mod migrate;

@@ -50,6 +50,7 @@ pub(crate) fn router(st: AdminState) -> Router {
         .route("/tickets", get(list_tickets))
         .route("/tickets/{id}", patch(update_ticket))
         .route("/tickets/{id}/replies", post(reply_ticket))
+        .route("/tickets/{id}/attachments/{n}", get(ticket_attachment))
         .route("/notify", get(notify_status))
         .route("/notify/test", post(notify_test))
         .fallback(|| async { StatusCode::NOT_FOUND })
@@ -427,4 +428,12 @@ async fn notify_test(State(st): State<AdminState>) -> Result<Json<serde_json::Va
         .map(|(ch, err)| json!({"channel": ch.name(), "ok": err.is_none(), "error": err}))
         .collect();
     Ok(Json(json!({ "results": results })))
+}
+
+async fn ticket_attachment(
+    State(st): State<AdminState>,
+    Path((id, n)): Path<(u64, u64)>,
+) -> Result<Response, Fail> {
+    let (a, path) = st.tickets.attachment(id, n, None).await?;
+    crate::attachments::serve(&a, &path).await
 }

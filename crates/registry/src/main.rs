@@ -67,8 +67,22 @@ async fn serve(args: &[String]) -> Result<(), String> {
     } else {
         channels.join(",")
     };
-    let app = kreuzchen_registry::router(reg, token.as_deref(), github_token.as_deref(), notify)
-        .layer(from_fn(log));
+    let min_free = match std::env::var("KREUZCHEN_MIN_FREE_MB") {
+        Ok(v) if !v.trim().is_empty() => v
+            .trim()
+            .parse::<u64>()
+            .map_err(|_| "KREUZCHEN_MIN_FREE_MB ist keine Zahl".to_owned())?
+            .saturating_mul(1024 * 1024),
+        _ => kreuzchen_registry::MIN_FREE,
+    };
+    let app = kreuzchen_registry::router(
+        reg,
+        token.as_deref(),
+        github_token.as_deref(),
+        notify,
+        min_free,
+    )
+    .layer(from_fn(log));
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", port))
         .await
         .map_err(|e| format!("Port {port}: {e}"))?;

@@ -95,7 +95,7 @@ fn setup() -> tempfile::TempDir {
 }
 
 fn app(dir: &Path, n: Notify) -> Router {
-    router(load(dir).unwrap(), Some(ADMIN), None, n)
+    router(load(dir).unwrap(), Some(ADMIN), None, n, 0)
 }
 
 async fn call(
@@ -421,5 +421,43 @@ async fn admin_sees_channels_and_sends_a_test_without_secrets() {
         .await
         .0,
         StatusCode::CONFLICT
+    );
+}
+
+#[tokio::test]
+async fn questionnaire_request_notice_has_no_names_or_description() {
+    let (url, m) = mock(Mock::default()).await;
+    let dir = setup();
+    let a = app(dir.path(), notify(&url, None));
+    let r = Request::builder()
+        .method("POST")
+        .uri("/v1/uploads?name=Dateiname-Geheim.pdf")
+        .header("authorization", practice())
+        .body(Body::from(b"%PDF-1.4 test".to_vec()))
+        .unwrap();
+    let resp = a.clone().oneshot(r).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+    let up: Value =
+        serde_json::from_slice(&resp.into_body().collect().await.unwrap().to_bytes()).unwrap();
+    let t = json!({"type": "questionnaire_request", "subject": SUBJECT, "message": MESSAGE,
+        "app_version": "0.8.0", "os": "linux", "attachments": [up["id"]]});
+    let (s, body) = call(&a, "POST", "/v1/tickets", &practice(), t.to_string()).await;
+    assert_eq!(s, StatusCode::CREATED, "{body}");
+    let got = wait_for(&m, 3).await;
+    assert_eq!(got.len(), 3, "{got:?}");
+    for (path, b) in &got {
+        let b = b.to_string();
+        for secret in [SUBJECT, MESSAGE, "Dateiname-Geheim"] {
+            assert!(!b.contains(secret), "{path} leaks {secret}: {b}");
+        }
+    }
+    let discord = find(&got, &format!("discord/{HOOK_SECRET}"));
+    assert_eq!(
+        discord[0]["content"],
+        "Neue Fragebogen-Anfrage #1 – praxis_mitsche – 1 Anhang (0,0 MB)"
+    );
+    assert_eq!(
+        find(&got, "hook")[0]["attachments"],
+        json!({"count": 1, "bytes": 13})
     );
 }

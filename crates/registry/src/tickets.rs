@@ -3,19 +3,24 @@
 
 use std::collections::HashMap;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 
+use kreuzchen_engine::attachment::{self, MAX_FILES, MAX_TOTAL};
+
+use crate::attachments::{self, Staged, Staging};
 use crate::config::{safe_id, write_atomic};
 
 /// Largest accepted ticket request body.
 pub const MAX_BODY: usize = 64 * 1024;
 /// Tickets one practice may send per hour; replies have their own budget of the same size.
 pub const PER_HOUR: usize = 10;
+/// Attachment uploads one practice may start per hour (a few full requests with retries).
+pub const UPLOADS_PER_HOUR: usize = 60;
 const SUBJECT: usize = 200;
 const MESSAGE: usize = 10_000;
 const NOTE: usize = 10_000;
@@ -30,6 +35,22 @@ pub enum Kind {
     Bug,
     Feedback,
     Wish,
+    /// A new questionnaire to add; `subject` is its name, files come as attachments.
+    #[serde(rename = "questionnaire_request")]
+    QuestionnaireRequest,
+}
+
+/// A file attached to a ticket, stored as `tickets/<ticket>/attachments/<id>.<ext>`.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct Attachment {
+    /// Counts from 1 within the ticket.
+    pub id: u64,
+    /// Display name only (cleaned); never used as a path.
+    pub name: String,
+    pub size: u64,
+    /// MIME type from the file's content.
+    #[serde(rename = "type")]
+    pub mime: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize, Serialize)]
@@ -86,6 +107,9 @@ pub struct NewTicket {
     pub questionnaire: Option<QRef>,
     pub app_version: String,
     pub os: String,
+    /// Ids of this practice's finished uploads (`POST /v1/uploads`), in order.
+    #[serde(default)]
+    pub attachments: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -108,6 +132,9 @@ pub struct Ticket {
     /// Oldest first. Absent in tickets stored before replies existed.
     #[serde(default)]
     pub replies: Vec<Reply>,
+    /// Absent in tickets stored before attachments existed.
+    #[serde(default)]
+    pub attachments: Vec<Attachment>,
 }
 
 /// An admin's change to a ticket; absent fields stay as they are.
@@ -123,18 +150,23 @@ pub struct Patch {
 struct Sent {
     tickets: HashMap<String, Vec<Instant>>,
     replies: HashMap<String, Vec<Instant>>,
+    uploads: HashMap<String, Vec<Instant>>,
 }
 
 pub(crate) struct Tickets {
     dir: PathBuf,
+    data: PathBuf,
+    staging: Staging,
+    /// Free space uploads must leave on the data volume.
+    min_free: u64,
     /// Held for each whole read-modify-write, so ticket writes never interleave.
     lock: Mutex<Sent>,
 }
 
-/// Errs once `times` holds `PER_HOUR` sends within the last hour.
-fn rate_limit(times: &mut Vec<Instant>, now: Instant) -> Result<(), Fail> {
+/// Errs once `times` holds `max` sends within the last hour.
+fn rate_limit(times: &mut Vec<Instant>, now: Instant, max: usize) -> Result<(), Fail> {
     times.retain(|t| now.duration_since(*t) < Duration::from_secs(3600));
-    if times.len() >= PER_HOUR {
+    if times.len() >= max {
         return Err((
             StatusCode::TOO_MANY_REQUESTS,
             "Zu viele Anfragen – bitte später erneut versuchen".into(),
@@ -202,15 +234,171 @@ fn normalize(mut t: NewTicket) -> Result<NewTicket, Fail> {
 }
 
 impl Tickets {
-    pub fn new(data: &std::path::Path) -> Self {
-        Self {
+    /// Also clears what crashed uploads and ticket creations left behind.
+    pub fn new(data: &Path, min_free: u64) -> Self {
+        let t = Self {
             dir: data.join("tickets"),
+            data: data.to_owned(),
+            staging: Staging {
+                dir: data.join("uploads"),
+            },
+            min_free,
             lock: Mutex::default(),
-        }
+        };
+        t.staging.sweep();
+        t.remove_orphans();
+        t
     }
 
     fn path(&self, id: u64) -> PathBuf {
         self.dir.join(format!("{id:06}.json"))
+    }
+
+    /// `tickets/000012/`: the ticket's attachments live in its `attachments/`.
+    fn files(&self, id: u64) -> PathBuf {
+        self.dir.join(format!("{id:06}"))
+    }
+
+    fn attachment_path(&self, id: u64, a: &Attachment) -> PathBuf {
+        let ext = attachment::by_mime(&a.mime).map_or("bin", |k| k.exts[0]);
+        self.files(id)
+            .join("attachments")
+            .join(format!("{}.{ext}", a.id))
+    }
+
+    /// Ticket folders without a ticket file: a creation that died before its commit.
+    fn remove_orphans(&self) {
+        for e in fs::read_dir(&self.dir).into_iter().flatten().flatten() {
+            let id = e.file_name().to_str().and_then(|n| n.parse::<u64>().ok());
+            if let Some(id) = id.filter(|id| !self.path(*id).exists()) {
+                let _ = fs::remove_dir_all(self.files(id));
+            }
+        }
+    }
+
+    /// Stores one upload for a later ticket of `practice`. Checks the hourly budget and the free
+    /// space first, and makes room by dropping the practice's oldest unused uploads, so an
+    /// abandoned attempt never blocks the next one.
+    pub async fn upload(
+        &self,
+        practice: &str,
+        name: &str,
+        length: Option<u64>,
+        body: axum::body::Body,
+    ) -> Result<Staged, Fail> {
+        let incoming = length.unwrap_or(attachment::MAX_FILE);
+        if incoming > attachment::MAX_FILE {
+            return Err(attachments::fail(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                format!(
+                    "Datei zu groß: höchstens {} MB",
+                    attachment::MAX_FILE / 1024 / 1024
+                ),
+            ));
+        }
+        {
+            let mut sent = self.lock.lock().await;
+            let times = sent.uploads.entry(practice.to_owned()).or_default();
+            let now = Instant::now();
+            rate_limit(times, now, UPLOADS_PER_HOUR)?;
+            self.staging.sweep();
+            attachments::check_space(attachments::free_bytes(&self.data), incoming, self.min_free)?;
+            let mut pending = self.staging.of(practice);
+            while !pending.is_empty()
+                && (pending.len() >= MAX_FILES
+                    || pending.iter().map(|s| s.size).sum::<u64>() + incoming > MAX_TOTAL)
+            {
+                self.staging.remove(&pending.remove(0).id);
+            }
+            times.push(now);
+        }
+        self.staging.receive(practice, name, body).await
+    }
+
+    /// Moves the named uploads of `practice` into ticket `id`'s folder; on failure puts back what
+    /// it moved and removes the folder.
+    fn attach(&self, id: u64, practice: &str, ids: &[String]) -> Result<Vec<Attachment>, Fail> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        if ids.len() > MAX_FILES {
+            return Err(bad(format!("attachments: höchstens {MAX_FILES} Dateien")));
+        }
+        let mut staged = Vec::new();
+        for (i, sid) in ids.iter().enumerate() {
+            match self.staging.get(sid).filter(|s| s.practice == practice) {
+                Some(s) if !staged.iter().any(|x: &Staged| x.id == s.id) => staged.push(s),
+                Some(_) => return Err(bad("attachments: Datei doppelt angegeben")),
+                None => return Err(bad(format!(
+                    "attachments[{i}]: Datei nicht gefunden oder abgelaufen – bitte erneut senden"
+                ))),
+            }
+        }
+        if staged.iter().map(|s| s.size).sum::<u64>() > MAX_TOTAL {
+            return Err((
+                StatusCode::PAYLOAD_TOO_LARGE,
+                format!(
+                    "attachments: zusammen höchstens {} MB",
+                    MAX_TOTAL / 1024 / 1024
+                ),
+            ));
+        }
+        let list: Vec<Attachment> = staged
+            .iter()
+            .zip(1..)
+            .map(|(s, n)| Attachment {
+                id: n,
+                name: s.name.clone(),
+                size: s.size,
+                mime: s.mime.clone(),
+            })
+            .collect();
+        let folder = self.files(id);
+        let _ = fs::remove_dir_all(&folder);
+        fs::create_dir_all(folder.join("attachments")).map_err(internal)?;
+        let mut moved = Vec::new();
+        for (s, a) in staged.iter().zip(&list) {
+            let (from, to) = (self.staging.data(&s.id), self.attachment_path(id, a));
+            if let Err(e) = fs::rename(&from, &to) {
+                for (from, to) in moved {
+                    let _ = fs::rename(to, from);
+                }
+                let _ = fs::remove_dir_all(&folder);
+                return Err(internal(e));
+            }
+            moved.push((from, to));
+        }
+        Ok(list)
+    }
+
+    /// Undoes `attach` after a failed commit: the uploads go back to staging.
+    fn detach(&self, id: u64, staged_ids: &[String], list: &[Attachment]) {
+        for (sid, a) in staged_ids.iter().zip(list) {
+            let _ = fs::rename(self.attachment_path(id, a), self.staging.data(sid));
+        }
+        let _ = fs::remove_dir_all(self.files(id));
+    }
+
+    /// Ticket `id`'s attachment `n` and its file. `practice` is `Some` for a practice: only its
+    /// own tickets, anything else is 404.
+    pub async fn attachment(
+        &self,
+        id: u64,
+        n: u64,
+        practice: Option<&str>,
+    ) -> Result<(Attachment, PathBuf), Fail> {
+        let _w = self.lock.lock().await;
+        let t = self.read(id)?;
+        if practice.is_some_and(|p| p != t.practice) {
+            return Err((StatusCode::NOT_FOUND, String::new()));
+        }
+        let a = t
+            .attachments
+            .into_iter()
+            .find(|a| a.id == n)
+            .ok_or((StatusCode::NOT_FOUND, String::new()))?;
+        let path = self.attachment_path(id, &a);
+        Ok((a, path))
     }
 
     fn ids(&self) -> Result<Vec<u64>, Fail> {
@@ -250,9 +438,11 @@ impl Tickets {
         let mut sent = self.lock.lock().await;
         let now = Instant::now();
         let times = sent.tickets.entry(practice.to_owned()).or_default();
-        rate_limit(times, now)?;
+        rate_limit(times, now, PER_HOUR)?;
+        let id = self.ids()?.into_iter().max().unwrap_or(0) + 1;
+        let files = self.attach(id, practice, &new.attachments)?;
         let t = Ticket {
-            id: self.ids()?.into_iter().max().unwrap_or(0) + 1,
+            id,
             created_at: rfc3339(SystemTime::now()),
             practice: practice.to_owned(),
             kind: new.kind,
@@ -265,8 +455,16 @@ impl Tickets {
             status: Status::Open,
             admin_note: String::new(),
             replies: Vec::new(),
+            attachments: files,
         };
-        self.write(&t)?;
+        // The ticket file is the commit: without it the moved files go back to staging.
+        if let Err(e) = self.write(&t) {
+            self.detach(id, &new.attachments, &t.attachments);
+            return Err(e);
+        }
+        for sid in &new.attachments {
+            self.staging.remove(sid);
+        }
         times.push(now);
         Ok(t)
     }
@@ -322,7 +520,7 @@ impl Tickets {
         let author = match practice {
             Some(p) if p != t.practice => return Err((StatusCode::NOT_FOUND, String::new())),
             Some(p) => {
-                rate_limit(sent.replies.entry(p.to_owned()).or_default(), now)?;
+                rate_limit(sent.replies.entry(p.to_owned()).or_default(), now, PER_HOUR)?;
                 t.status = Status::Open;
                 Author::Practice
             }

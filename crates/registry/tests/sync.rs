@@ -189,6 +189,7 @@ async fn setup(fail_first: bool) -> Env {
         Some(ADMIN),
         Some(GH_TOKEN),
         Default::default(),
+        0,
     );
     for _ in 0..500 {
         let s = status(&app).await;
@@ -577,6 +578,7 @@ async fn local_mode_reports_its_source_and_refuses_sync() {
         Some(ADMIN),
         Some(GH_TOKEN),
         Default::default(),
+        0,
     );
     assert_eq!(status(&app).await, serde_json::json!({"source": "local"}));
     let (s, _) = admin(&app, "POST", "/admin/api/sync", "").await;
