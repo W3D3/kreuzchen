@@ -125,8 +125,10 @@ export function overallProgress(files: PendingFile[]) {
 /**
  * Uploads every file not yet on the server, one at a time, then creates the ticket with all of
  * them. A failed file keeps its error and stops the ticket; the others stay uploaded so a retry
- * sends only what is missing. A failed ticket clears the upload ids: the server may have dropped
- * them, and uploading again is always safe. `files` is mutated so the UI can follow along.
+ * sends only what is missing. A failed ticket keeps the uploads (e.g. after a 429), unless the
+ * server reports one of them gone (`attachments[i]: … nicht gefunden oder abgelaufen`): then all
+ * are uploaded again, as an evicted upload rarely goes alone. `files` is mutated so the UI can
+ * follow along.
  */
 export async function sendWithFiles(
   files: PendingFile[],
@@ -151,9 +153,11 @@ export async function sendWithFiles(
   try {
     return await send(files.map((f) => f.upload as string));
   } catch (e) {
-    for (const f of files) {
-      f.upload = null;
-      f.sent = 0;
+    if (String(e).includes("attachments[")) {
+      for (const f of files) {
+        f.upload = null;
+        f.sent = 0;
+      }
     }
     throw e;
   }

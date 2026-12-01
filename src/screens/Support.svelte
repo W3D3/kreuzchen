@@ -130,6 +130,7 @@
     openId = openId === t.id ? null : t.id;
     replyText = "";
     replyError = null;
+    fileError = null;
     if (openId === t.id) markRead(t);
   }
 

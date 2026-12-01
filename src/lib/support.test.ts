@@ -142,10 +142,24 @@ describe("sendWithFiles", () => {
     expect(list[1].uploadError).toBeNull();
   });
 
-  it("forgets the uploads when the ticket fails, so a retry uploads again", async () => {
+  it("keeps the uploads when the ticket fails for another reason, e.g. 429", async () => {
+    const list: PendingFile[] = files();
+    const uploaded: string[] = [];
+    const upload = async (path: string) => (uploaded.push(path), { id: `id-${path}`, name: "", size: 0, type: "" });
+    const err = "Zu viele Anfragen in kurzer Zeit – bitte später erneut senden.";
+    await expect(sendWithFiles(list, upload, async () => { throw err; })).rejects.toBe(err);
+    expect(list.map((f) => f.upload)).toEqual(["id-/a.pdf", "id-/b.jpg"]);
+    const ids: string[][] = [];
+    expect(await sendWithFiles(list, upload, async (x) => (ids.push(x), 3))).toBe(3);
+    expect(uploaded).toEqual(["/a.pdf", "/b.jpg"]);
+    expect(ids).toEqual([["id-/a.pdf", "id-/b.jpg"]]);
+  });
+
+  it("uploads again when the server reports an upload gone", async () => {
     const list: PendingFile[] = files();
     const upload = async (path: string) => ({ id: `id-${path}`, name: "", size: 0, type: "" });
-    await expect(sendWithFiles(list, upload, async () => { throw "429"; })).rejects.toBe("429");
+    const err = "Der Bibliotheksserver hat die Anfrage abgelehnt: attachments[1]: Datei nicht gefunden oder abgelaufen – bitte erneut senden";
+    await expect(sendWithFiles(list, upload, async () => { throw err; })).rejects.toBe(err);
     expect(list.every((f) => f.upload === null && f.sent === 0)).toBe(true);
   });
 
