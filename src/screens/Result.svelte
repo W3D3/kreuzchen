@@ -12,6 +12,7 @@
   import Save from "@lucide/svelte/icons/save";
   import Banner from "$lib/components/Banner.svelte";
   import PdfButton from "$lib/components/PdfButton.svelte";
+  import Profile from "$lib/components/Profile.svelte";
   import X from "@lucide/svelte/icons/x";
   import { Button } from "$lib/components/ui/button/index.js";
   import * as Card from "$lib/components/ui/card/index.js";
@@ -21,6 +22,7 @@
   import { formatCreatedAt, localTimestamp, pdfName } from "../lib/subject";
   import { compactItems } from "../lib/ranges";
   import { meter } from "../lib/meter";
+  import { bandLevel, num, profile } from "../lib/profile";
   import type { Graded, Input, Norms, OpenedDefinition, QRef, SavedRecord } from "../lib/types";
 
   let { opened, record = null, norms = null, input, graded, notice, fresh = false, draft, savedFile, onsaved, preview = false, onregrade, onback, oneditor, onfeedback }: {
@@ -57,11 +59,10 @@
   const anyMet = $derived(g.rules.some((r) => r.met));
   // Results saved before 0.7.0 have no `invalid`.
   const invalid = $derived(g.invalid ?? []);
-  // Same notation as the engine's copy text: `55`, `3,5`, `3,67`.
-  // Values that round to zero keep their sign; `signDisplay` would fix that but throws on older WebKitGTK.
-  const num = (v: number) => v.toLocaleString("de-DE", { maximumFractionDigits: 2, useGrouping: false }).replace(/^-0$/, "0");
-  // Index into the --band-N colours; any other label gets a neutral chip.
-  const bands = ["unauffällig", "mild", "moderat", "schwer"];
+  const tables = $derived(opened ? (opened.definition.norms ?? null) : norms);
+  // An invalid result gets no profile: plotted norm values would read as a finding.
+  const prof = $derived(invalid.length ? null : profile(g, tables));
+  const rest = $derived(g.rows.filter((r) => !prof?.rows.some((m) => m.id === r.id)));
 
   let banner = $state<string | null>(null);
   let status = $state("");
@@ -83,7 +84,7 @@
     title,
     date: formatCreatedAt(opened || !record ? localTimestamp(new Date()) : record.created_at),
     grading: g,
-    norms: opened ? (opened.definition.norms ?? null) : norms,
+    norms: tables,
   });
 
   async function save() {
@@ -223,6 +224,11 @@
       </dl>
   {/if}
 
+  {#if prof}
+    <Profile profile={prof} class={(r) => (r.norm?.band ? { band: r.norm.band, level: bandLevel(tables, r.norm.band) } : null)} />
+  {/if}
+
+  {#if rest.length}
   <Card.Root class="gap-0 py-2">
     {#if invalid.length}
       <p class="mx-6 mt-2 flex items-center gap-2 rounded-lg bg-destructive/8 px-3 py-2 text-[15px] font-bold text-destructive">
@@ -231,34 +237,38 @@
     {/if}
     <!-- One grid with subgrid rows, so every column sizes to its widest value. -->
     <Card.Content class="grid grid-cols-[minmax(0,1fr)_repeat(4,auto)] gap-x-4">
-      <div class="col-span-full grid grid-cols-subgrid items-center border-b py-2 text-[13px] font-bold text-muted-foreground">
+      <div class="col-span-full grid grid-cols-subgrid items-center border-b px-2 py-2 text-[13px] font-bold text-muted-foreground">
         <span>Skala</span><span class="text-right">Rohwert</span><span>Cut-off</span><span class="text-right">Normwert</span><span>Einordnung</span>
       </div>
-      {#each g.rows as r (r.id)}
-        <div class="col-span-full grid min-h-14 grid-cols-subgrid items-center border-b py-2.5 last:border-b-0">
+      <!-- Every other row striped, as in the profile and the PDF. -->
+      {#each rest as r, i (r.id)}
+        <div class="col-span-full grid min-h-14 grid-cols-subgrid items-center px-2 py-2.5" style:background={i % 2 ? "var(--viz-row)" : null}>
           <span class="text-[17px]">{r.label}</span>
           {#if r.kind === "sum"}
             <span class="text-right font-mono text-[17px] whitespace-nowrap tabular-nums">
               <span class="font-bold">{num(r.value)}</span>{#if r.cutoff !== null}<span class="text-[15px] text-muted-foreground">{` / ${r.cutoff}`}</span>{/if}
             </span>
-            {#if r.cutoff !== null}
+            {#if r.cutoff !== null && !invalid.length}
               <div class="flex items-center gap-2.5">
-                <div class="relative h-2 w-20 shrink-0 rounded-full bg-muted" aria-hidden="true">
-                  <div class="h-full rounded-full {r.over ? 'bg-over' : 'bg-primary'}" style:width="{meter(r.value, r.cutoff)}%"></div>
-                  <div class="absolute inset-y-[-4px] left-1/2 w-0.5 bg-foreground"></div>
+                <!-- Track to twice the cut-off, the cut-off marked at its middle. -->
+                <div class="relative h-3 w-32 shrink-0 rounded-sm bg-viz-track" role="img"
+                  aria-label="{num(r.value)} von Cut-off {r.cutoff}{r.over ? ', darüber' : ''}">
+                  <div class="h-full rounded-sm {r.over ? 'bg-viz-over' : 'bg-viz-bar'}" style:width="{meter(r.value, r.cutoff)}%"></div>
+                  <div class="absolute inset-y-[-5px] left-1/2 w-0.5 -translate-x-1/2 bg-foreground"></div>
                 </div>
-                {#if r.over}<span class="rounded-full border border-over/50 bg-over-soft px-2.5 py-0.5 text-[13px] font-bold whitespace-nowrap text-over">über Cut-off</span>{/if}
+                {#if r.over}<span class="flex items-center gap-1 text-[14px] font-bold whitespace-nowrap text-viz-over"><TriangleAlert class="size-4 shrink-0" aria-hidden="true" />über Cut-off</span>{/if}
               </div>
             {:else}
-              <span class="text-muted-foreground">–</span>
+              <!-- An invalid result shows its cut-off only beside the raw score. -->
+              <span class="text-muted-foreground">{r.cutoff === null ? "–" : ""}</span>
             {/if}
             <span class="text-right font-mono whitespace-nowrap tabular-nums">{r.norm ? `${r.norm.name} = ${r.norm.value}` : "–"}</span>
             {#if r.norm?.band}
-              {@const b = bands.indexOf(r.norm.band)}
+              {@const b = bandLevel(tables, r.norm.band)}
               <span
-                class="justify-self-start rounded-full px-2.5 py-0.5 text-[14px] font-bold {b < 0 ? 'bg-muted text-foreground' : ''}"
-                style:background={b < 0 ? null : `var(--band-${b})`}
-                style:color={b < 0 ? null : `var(--band-${b}-fg)`}>{r.norm.band}</span>
+                class="justify-self-start rounded-full px-2.5 py-0.5 text-[14px] font-bold {b > 0 ? '' : 'bg-muted text-foreground'}"
+                style:background={b > 0 ? `var(--band-${b})` : null}
+                style:color={b > 0 ? `var(--band-${b}-fg)` : null}>{r.norm.band}</span>
             {:else}<span></span>{/if}
           {:else}
             <span class="col-span-4 text-[17px] font-bold">{r.answer ?? "–"}</span>
@@ -267,6 +277,7 @@
       {/each}
     </Card.Content>
   </Card.Root>
+  {/if}
 
   {#if qref && !preview}
     <div><Button variant="ghost" class="-ml-2.5 h-11 px-3 text-muted-foreground" onclick={() => onfeedback(qref)}><MessageSquare />Feedback zu diesem Fragebogen</Button></div>

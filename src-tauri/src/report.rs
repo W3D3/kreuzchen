@@ -6,8 +6,10 @@ use kreuzchen_engine::{Grading, NormValue, ResultRow, number};
 use pdf_writer::{Content, Name};
 use serde::Deserialize;
 use serde_json::Value;
+use table::table;
 use typeset::*;
 
+mod table;
 mod typeset;
 
 #[derive(Deserialize)]
@@ -26,14 +28,16 @@ pub struct Report {
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq)]
 #[serde(from = "Value")]
 pub struct Colors {
-    /// Middle range (mean ± 1 SD) and its labels.
+    /// Typical range (the band that holds the mean, or mean ± 1 SD), its labels and the band borders.
     pub accent: u32,
     /// Profile markers.
     pub dot: u32,
     /// Line joining the markers.
     pub line: u32,
-    /// Classification of a score over its cut-off.
+    /// Classification of a score over its cut-off, and its bar.
     pub over: u32,
+    /// Bar of a score with a cut-off; its track is the same colour, shaded.
+    pub bar: u32,
     /// Background of every other profile row.
     pub row: u32,
 }
@@ -45,6 +49,7 @@ impl Default for Colors {
             dot: DANGER,
             line: MUTED,
             over: OVER,
+            bar: BAR,
             row: ROW,
         }
     }
@@ -65,6 +70,7 @@ impl From<Value> for Colors {
             dot: pick("dot", d.dot),
             line: pick("line", d.line),
             over: pick("over", d.over),
+            bar: pick("bar", d.bar),
             row: pick("row", d.row),
         }
     }
@@ -99,19 +105,17 @@ pub fn pdf(r: &Report) -> Vec<u8> {
         p.draw(&mut d);
     }
     if !rest.is_empty() {
-        // An invalid result gets neither word: „unauffällig“ would be a finding too.
-        let cutoff_wording = g.invalid.is_empty()
-            && r.norms.is_none()
-            && !g
-                .rows
+        let normed = r.norms.is_some()
+            || g.rows
                 .iter()
                 .any(|row| matches!(row, ResultRow::Sum { norm: Some(_), .. }));
         table(
             &mut d,
             &rest,
-            cutoff_wording,
+            g.invalid.is_empty(),
+            normed,
             typical(r.norms.as_ref()),
-            r.colors.over,
+            &r.colors,
         );
     }
 
@@ -258,12 +262,17 @@ fn heading(d: &mut Doc, s: &str) {
 }
 
 /// The normed result rows as a profile sheet: one tall row per scale with its name and values
-/// beside a shared norm axis, a red marker at each norm value and the markers joined top to bottom.
+/// beside a shared norm axis, a marker at each norm value and the markers joined top to bottom.
+/// The typical range is shaded; the norm bands are labelled above the axis.
 struct Profile<'a> {
     name: String,
     rows: Vec<Mark<'a>>,
     axis: Axis,
     middle: Option<[i64; 3]>,
+    /// The norm bands clipped to the axis, as `(lo, hi, label)` with both ends inclusive.
+    bands: Vec<(i64, i64, &'a str)>,
+    /// The shaded range: the band that holds the mean, or else mean ± 1 SD.
+    shade: Option<(i64, i64)>,
     /// Label of the band that holds the scale mean; see [`class`].
     typical: Option<&'a str>,
     /// Whether any row has a band or is over its cut-off, i.e. needs the „Einordnung“ column.
@@ -276,6 +285,7 @@ struct Mark<'a> {
     id: &'a str,
     label: &'a str,
     value: f64,
+    cutoff: Option<i64>,
     over: bool,
     norm: Option<&'a NormValue>,
 }
@@ -315,9 +325,9 @@ impl<'a> Profile<'a> {
                     id,
                     label,
                     value,
+                    cutoff,
                     over,
                     norm,
-                    ..
                 } => {
                     let normed = r
                         .norms
@@ -327,6 +337,7 @@ impl<'a> Profile<'a> {
                         id,
                         label,
                         value: *value,
+                        cutoff: *cutoff,
                         over: *over,
                         norm: norm.as_ref(),
                     })
@@ -353,6 +364,25 @@ impl<'a> Profile<'a> {
         }
         let axis = axis(values)?;
         let typical = typical(r.norms.as_ref());
+        let clip = |lo: i64, hi: i64| {
+            let (lo, hi) = (lo.max(axis.lo), hi.min(axis.hi));
+            (lo <= hi).then_some((lo, hi))
+        };
+        let bands: Vec<(i64, i64, &str)> = r
+            .norms
+            .iter()
+            .flat_map(|n| {
+                n.bands.iter().enumerate().filter_map(|(i, b)| {
+                    let next = n.bands.get(i + 1).map_or(i64::MAX, |next| next.from - 1);
+                    clip(b.from, next).map(|(lo, hi)| (lo, hi, b.label.as_str()))
+                })
+            })
+            .collect();
+        let shade = bands
+            .iter()
+            .find(|b| Some(b.2) == typical)
+            .map(|b| (b.0, b.1))
+            .or_else(|| middle.and_then(|m| clip(m[0], m[2])));
         let classified = rows
             .iter()
             .any(|m| !class(m.norm, m.over, typical).is_empty());
@@ -361,6 +391,8 @@ impl<'a> Profile<'a> {
             rows,
             axis,
             middle,
+            bands,
+            shade,
             typical,
             classified,
             colors: r.colors,
@@ -372,6 +404,15 @@ impl<'a> Profile<'a> {
             W - M - P_CLASS - 14.0
         } else {
             W - M
+        }
+    }
+
+    /// Height of the column titles and axis labels; band names take a line of their own.
+    fn head(&self) -> f32 {
+        if self.bands.is_empty() {
+            P_HEAD
+        } else {
+            P_HEAD + 12.0
         }
     }
 
@@ -411,8 +452,8 @@ impl<'a> Profile<'a> {
             .collect();
         let mut rest = &laid[..];
         while !rest.is_empty() {
-            d.room(P_HEAD + rest[0].h);
-            let top = d.y + P_HEAD;
+            d.room(self.head() + rest[0].h);
+            let top = d.y + self.head();
             let (mut n, mut bottom) = (0, top);
             while n < rest.len() && (n == 0 || bottom + rest[n].h <= BOTTOM) {
                 bottom += rest[n].h;
@@ -443,22 +484,47 @@ impl<'a> Profile<'a> {
             y += row.h;
         }
 
-        // Middle range, translucent so the stripes show through, labelled above the axis.
-        if let Some(mid) = self.middle {
-            let lo = mid[0].max(self.axis.lo);
-            let hi = mid[2].min(self.axis.hi);
-            if lo <= hi {
-                c.save_state().set_parameters(Name(b"Shade"));
-                ink(c, self.colors.accent);
-                c.rect(
-                    self.x(lo) - half,
-                    H - bottom,
-                    self.x(hi) - self.x(lo) + 2.0 * half,
-                    bottom - top,
-                )
-                .fill_nonzero();
+        // Typical range, translucent so the stripes show through.
+        if let Some((lo, hi)) = self.shade {
+            c.save_state().set_parameters(Name(b"Shade"));
+            ink(c, self.colors.accent);
+            c.rect(
+                self.x(lo) - half,
+                H - bottom,
+                self.x(hi) - self.x(lo) + 2.0 * half,
+                bottom - top,
+            )
+            .fill_nonzero();
+            c.restore_state();
+        }
+
+        // Band borders dashed; each band named above its range, the untypical ones in bold.
+        for (i, &(lo, hi, label)) in self.bands.iter().enumerate() {
+            let (l, r) = (self.x(lo) - half, self.x(hi) + half);
+            if i > 0 {
+                c.save_state().set_dash_pattern([3.0, 2.0], 0.0);
+                line(c, l, top, l, bottom, 0.8, self.colors.accent);
                 c.restore_state();
             }
+            let (font, color) = if Some(label) == self.typical {
+                (Font::Regular, MUTED)
+            } else {
+                (Font::Bold, FG)
+            };
+            let s = fit(label, font, 7.5, r - l - 2.0);
+            ink(c, color);
+            text(
+                c,
+                (l + r - width(&s, font, 7.5)) / 2.0,
+                top - 27.0,
+                font,
+                7.5,
+                &s,
+            );
+        }
+
+        // Mean ± 1 SD labelled above the axis, the mean as a line.
+        if let Some(mid) = self.middle {
             ink(c, self.colors.accent);
             for (v, s) in mid.iter().zip(["-s", "m", "+s"]) {
                 if (self.axis.lo..=self.axis.hi).contains(v) {
@@ -537,6 +603,7 @@ impl<'a> Profile<'a> {
                     points.push(Some((
                         self.x(n.value.clamp(self.axis.lo, self.axis.hi)),
                         mid,
+                        m.over,
                     )));
                 }
                 None => {
@@ -551,7 +618,10 @@ impl<'a> Profile<'a> {
                 mid + 9.5,
                 Font::Regular,
                 7.5,
-                &format!("RW {}", number(m.value)),
+                &match m.cutoff {
+                    Some(c) => format!("RW {} / {c}", number(m.value)),
+                    None => format!("RW {}", number(m.value)),
+                },
             );
             let (font, color) = if m.over {
                 (Font::Bold, self.colors.over)
@@ -580,134 +650,20 @@ impl<'a> Profile<'a> {
                 c.move_to(a.0, H - a.1).line_to(b.0, H - b.1).stroke();
             }
         }
+        // A score over its cut-off gets a ring and a larger marker, not only another colour.
+        stroke(c, self.colors.over);
+        c.set_line_width(1.4);
+        for &(x, y, _) in points.iter().flatten().filter(|p| p.2) {
+            circle(c, x, H - y, 7.0).stroke();
+        }
         ink(c, self.colors.dot);
         stroke(c, WHITE);
         c.set_line_width(0.9);
-        for &(x, y) in points.iter().flatten() {
-            dot(c, x, H - y, 3.8);
+        for &(x, y, over) in points.iter().flatten() {
+            circle(c, x, H - y, if over { 4.4 } else { 3.8 }).fill_nonzero_and_stroke();
         }
         ink(c, FG);
     }
-}
-
-// Table columns: label width, then right edges of raw score, cut-off, norm value; classification.
-const T_LABEL: f32 = 250.0;
-const T_RAW: f32 = 335.0;
-const T_CUT: f32 = 385.0;
-const T_NORM: f32 = 440.0;
-const T_CLASS: f32 = 452.0;
-
-/// `cutoff_wording`: „Einordnung“ reads „auffällig“ or „unauffällig“ for every scale with a cut-off,
-/// as for a valid result of a definition without norms; otherwise it holds the norm band and
-/// „über Cut-off“, see [`class`].
-fn table(
-    d: &mut Doc,
-    rows: &[&ResultRow],
-    cutoff_wording: bool,
-    typical: Option<&str>,
-    over_color: u32,
-) {
-    heading(d, "Ergebnisse");
-    let norm_column = rows
-        .iter()
-        .any(|r| matches!(r, ResultRow::Sum { norm: Some(_), .. }));
-    let header = |d: &mut Doc| {
-        let y = d.y + 11.0;
-        let c = d.c();
-        ink(c, MUTED);
-        text(c, M, y, Font::Bold, 8.0, "Skala");
-        right(c, T_RAW, y, Font::Bold, 8.0, "Rohwert");
-        right(c, T_CUT, y, Font::Bold, 8.0, "Cut-off");
-        if norm_column {
-            right(c, T_NORM, y, Font::Bold, 8.0, "Normwert");
-        }
-        text(c, T_CLASS, y, Font::Bold, 8.0, "Einordnung");
-        ink(c, FG);
-        d.y += 16.0;
-        d.line(M, d.y, W - M, d.y, 0.8, FG);
-    };
-    header(d);
-    for (i, row) in rows.iter().enumerate() {
-        let label = match row {
-            ResultRow::Sum { label, .. } | ResultRow::Answer { label, .. } => label,
-        };
-        let label = wrap(label, Font::Regular, 10.0, T_LABEL - 5.0);
-        let answer = match row {
-            ResultRow::Answer { answer, .. } => wrap(
-                answer.as_deref().unwrap_or("–"),
-                Font::Bold,
-                10.0,
-                W - 2.0 * M - T_LABEL,
-            ),
-            ResultRow::Sum { .. } => vec![],
-        };
-        let h = label.len().max(answer.len()).max(1) as f32 * 13.0 + 7.0;
-        if d.y + h > BOTTOM {
-            d.new_page();
-            header(d);
-        } else if i > 0 {
-            d.line(M, d.y, W - M, d.y, 0.4, LINE);
-        }
-        let base = d.y + 13.5;
-        let c = d.c();
-        for (j, l) in label.iter().enumerate() {
-            text(c, M, base + j as f32 * 13.0, Font::Regular, 10.0, l);
-        }
-        for (j, l) in answer.iter().enumerate() {
-            text(c, M + T_LABEL, base + j as f32 * 13.0, Font::Bold, 10.0, l);
-        }
-        if let ResultRow::Sum {
-            value,
-            cutoff,
-            over,
-            norm,
-            ..
-        } = row
-        {
-            right(c, T_RAW, base, Font::Bold, 10.0, &number(*value));
-            right(
-                c,
-                T_CUT,
-                base,
-                Font::Regular,
-                10.0,
-                &cutoff.map_or("–".into(), |c| c.to_string()),
-            );
-            if norm_column {
-                right(
-                    c,
-                    T_NORM,
-                    base,
-                    Font::Regular,
-                    10.0,
-                    &norm
-                        .as_ref()
-                        .map_or("–".into(), |n| format!("{} {}", n.name, n.value)),
-                );
-            }
-            let (font, color) = if *over {
-                (Font::Bold, over_color)
-            } else {
-                (Font::Regular, FG)
-            };
-            let class = match cutoff_wording {
-                true => cutoff_class(*cutoff, *over).into(),
-                false => class(norm.as_ref(), *over, typical),
-            };
-            ink(c, color);
-            text(
-                c,
-                T_CLASS,
-                base,
-                font,
-                10.0,
-                &fit(&class, font, 10.0, W - M - T_CLASS),
-            );
-            ink(c, FG);
-        }
-        d.y += h;
-    }
-    d.line(M, d.y, W - M, d.y, 0.8, FG);
 }
 
 /// The „Einordnung“ column: the norm band and whether the score is over its cut-off. Bands
@@ -725,15 +681,6 @@ fn class(norm: Option<&NormValue>, over: bool, typical: Option<&str>) -> String 
         parts.push("über Cut-off".into());
     }
     parts.join(", ")
-}
-
-/// The „Einordnung“ of a scale without norms: only scales with a cut-off have one.
-fn cutoff_class(cutoff: Option<i64>, over: bool) -> &'static str {
-    match (cutoff, over) {
-        (None, _) => "",
-        (Some(_), true) => "auffällig",
-        (Some(_), false) => "unauffällig",
-    }
 }
 
 /// Label of the norm band that holds the scale mean, when the bands and the mean are known.
@@ -887,6 +834,29 @@ mod tests {
         );
         // Without the bands, the mean's band is unknown and labels stay as they are.
         assert_eq!(class(Some(&t("mild")), false, None), "mild");
+    }
+
+    /// `fixtures/profile.json` is shared with `src/lib/profile.test.ts`, so the screen's profile
+    /// and the PDF's pick the same scales, axis, shade and bands.
+    #[test]
+    fn profile_matches_the_shared_fixture() {
+        let cases: Vec<Value> =
+            serde_json::from_str(include_str!("../../fixtures/profile.json")).unwrap();
+        for case in cases {
+            let name = &case["name"];
+            let r: Report = serde_json::from_value(serde_json::json!({
+                "title": "", "date": "", "grading": case["grading"], "norms": case["norms"],
+            }))
+            .unwrap();
+            let p = Profile::new(&r).unwrap();
+            let got = serde_json::json!({
+                "rows": p.rows.iter().map(|m| m.id).collect::<Vec<_>>(),
+                "axis": [p.axis.lo, p.axis.hi, p.axis.step],
+                "shade": p.shade.map(|(lo, hi)| [lo, hi]),
+                "bands": p.bands,
+            });
+            assert_eq!(got, case["expect"], "{name}");
+        }
     }
 
     #[test]

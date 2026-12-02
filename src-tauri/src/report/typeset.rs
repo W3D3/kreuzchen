@@ -17,8 +17,10 @@ pub(super) const ACCENT: u32 = 0x1f6f78; // --accent
 pub(super) const ROW: u32 = 0xebeff0; // --color-muted: --line at 45 % on --surface
 pub(super) const DANGER: u32 = 0xb42318; // --danger
 pub(super) const OVER: u32 = 0xb4531a; // --over
+/// Bar under its cut-off: a lighter --accent, so a bar over it (--over) reads darker in grayscale.
+pub(super) const BAR: u32 = 0x4a9aa3;
 pub(super) const WHITE: u32 = 0xffffff; // --surface
-/// Fill opacity of the shaded middle range, as graphics state `Shade`.
+/// Fill opacity of the shaded typical range and the bar tracks, as graphics state `Shade`.
 pub(super) const SHADE_ALPHA: f32 = 0.16;
 
 pub(super) struct Doc {
@@ -192,15 +194,14 @@ pub(super) fn page() -> Content {
     c
 }
 
-/// Circle around (`x`, `y`) in PDF coordinates, filled and outlined, from four Bézier arcs.
-pub(super) fn dot(c: &mut Content, x: f32, y: f32, r: f32) {
+/// Circle path around (`x`, `y`) in PDF coordinates from four Bézier arcs, for the caller to paint.
+pub(super) fn circle(c: &mut Content, x: f32, y: f32, r: f32) -> &mut Content {
     let k = 0.5523 * r;
     c.move_to(x + r, y)
         .cubic_to(x + r, y + k, x + k, y + r, x, y + r)
         .cubic_to(x - k, y + r, x - r, y + k, x - r, y)
         .cubic_to(x - r, y - k, x - k, y - r, x, y - r)
         .cubic_to(x + k, y - r, x + r, y - k, x + r, y)
-        .fill_nonzero_and_stroke();
 }
 
 /// Windows-1252 code points 0x80–0x9F; the rest of WinAnsi is Latin-1.

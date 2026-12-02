@@ -48,30 +48,25 @@ body:not(.tech) .tech { display: none }
   &:where([data-theme="dark"] *) { @slot; }
 }
 
-/* Destructive red is kept apart from --over (orange = "über Cut-off").
-   Norm bands: four calm hues (sage, sand, apricot, mauve), each a soft fill with a dark ink. */
+/* Destructive red is kept apart from --over (orange = "über Cut-off") and from the result colours.
+   Result charts take their colours from the setting „Farben für Ergebnisse“: `applyResultColors`
+   in src/lib/colors.ts sets a light (-l) and a dark (-d) variant of each, picked here by theme. */
 :root {
   --danger: #b42318;
-  --band-0: #e2efe6; --band-0-fg: #2d5b41;
-  --band-1: #f3eccf; --band-1-fg: #665511;
-  --band-2: #f6e0cf; --band-2-fg: #82431a;
-  --band-3: #eedfea; --band-3-fg: #6e2f5c;
+  --viz-accent: var(--viz-accent-l); --viz-mid: var(--viz-mid-l); --viz-dot: var(--viz-dot-l); --viz-line: var(--viz-line-l); --viz-over: var(--viz-over-l); --viz-bar: var(--viz-bar-l); --viz-track: var(--viz-track-l); --viz-row: var(--viz-row-l);
+  --band-1: var(--band-1-l); --band-1-fg: var(--band-1-fg-l); --band-2: var(--band-2-l); --band-2-fg: var(--band-2-fg-l); --band-3: var(--band-3-l); --band-3-fg: var(--band-3-fg-l);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --danger: #f2877e;
-    --band-0: #20352a; --band-0-fg: #a9d7b9;
-    --band-1: #353019; --band-1-fg: #e3d38f;
-    --band-2: #3c2a1d; --band-2-fg: #f1b98f;
-    --band-3: #382637; --band-3-fg: #e2b2d6;
+    --viz-accent: var(--viz-accent-d); --viz-mid: var(--viz-mid-d); --viz-dot: var(--viz-dot-d); --viz-line: var(--viz-line-d); --viz-over: var(--viz-over-d); --viz-bar: var(--viz-bar-d); --viz-track: var(--viz-track-d); --viz-row: var(--viz-row-d);
+    --band-1: var(--band-1-d); --band-1-fg: var(--band-1-fg-d); --band-2: var(--band-2-d); --band-2-fg: var(--band-2-fg-d); --band-3: var(--band-3-d); --band-3-fg: var(--band-3-fg-d);
   }
 }
 :root[data-theme="dark"] {
   --danger: #f2877e;
-  --band-0: #20352a; --band-0-fg: #a9d7b9;
-  --band-1: #353019; --band-1-fg: #e3d38f;
-  --band-2: #3c2a1d; --band-2-fg: #f1b98f;
-  --band-3: #382637; --band-3-fg: #e2b2d6;
+  --viz-accent: var(--viz-accent-d); --viz-mid: var(--viz-mid-d); --viz-dot: var(--viz-dot-d); --viz-line: var(--viz-line-d); --viz-over: var(--viz-over-d); --viz-bar: var(--viz-bar-d); --viz-track: var(--viz-track-d); --viz-row: var(--viz-row-d);
+  --band-1: var(--band-1-d); --band-1-fg: var(--band-1-fg-d); --band-2: var(--band-2-d); --band-2-fg: var(--band-2-fg-d); --band-3: var(--band-3-d); --band-3-fg: var(--band-3-fg-d);
 }
 
 /* shadcn names mapped onto the app's tokens above. Never redefine --accent here: the app uses it for teal. */
@@ -101,6 +96,10 @@ body:not(.tech) .tech { display: none }
   --color-destructive: var(--danger);
   --color-over: var(--over);
   --color-over-soft: var(--over-soft);
+  --color-viz-track: var(--viz-track);
+  --color-viz-bar: var(--viz-bar);
+  --color-viz-over: var(--viz-over);
+  --color-viz-accent: var(--viz-accent);
   --color-border: var(--line);
   --color-input: var(--line);
   --color-ring: var(--accent);
