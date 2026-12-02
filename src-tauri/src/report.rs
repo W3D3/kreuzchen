@@ -286,6 +286,7 @@ struct Mark<'a> {
     id: &'a str,
     label: &'a str,
     value: f64,
+    cutoff: Option<i64>,
     over: bool,
     norm: Option<&'a NormValue>,
 }
@@ -325,9 +326,9 @@ impl<'a> Profile<'a> {
                     id,
                     label,
                     value,
+                    cutoff,
                     over,
                     norm,
-                    ..
                 } => {
                     let normed = r
                         .norms
@@ -337,6 +338,7 @@ impl<'a> Profile<'a> {
                         id,
                         label,
                         value: *value,
+                        cutoff: *cutoff,
                         over: *over,
                         norm: norm.as_ref(),
                     })
@@ -617,7 +619,10 @@ impl<'a> Profile<'a> {
                 mid + 9.5,
                 Font::Regular,
                 7.5,
-                &format!("RW {}", number(m.value)),
+                &match m.cutoff {
+                    Some(c) => format!("RW {} / {c}", number(m.value)),
+                    None => format!("RW {}", number(m.value)),
+                },
             );
             let (font, color) = if m.over {
                 (Font::Bold, self.colors.over)

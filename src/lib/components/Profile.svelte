@@ -33,7 +33,7 @@
             <span class="line-clamp-2 min-w-0 flex-1 text-[15px] leading-tight" title={r.label}>{r.label}</span>
             <span class="flex flex-col items-end font-mono tabular-nums">
               <span class="text-[17px] font-bold {r.over ? 'text-over' : ''}">{r.norm?.value ?? "–"}</span>
-              <span class="text-[12px] text-muted-foreground">RW {num(r.value)}</span>
+              <span class="text-[12px] whitespace-nowrap text-muted-foreground">RW {num(r.value)}{r.cutoff !== null ? ` / ${r.cutoff}` : ""}</span>
             </span>
           </div>
         {/each}

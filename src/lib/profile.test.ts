@@ -34,6 +34,7 @@ const srs: Norms = {
 it("profile takes the scales with a norm table and shades the band that holds the mean", () => {
   const p = profile(grading([sum("A", 12, 62, "mild", true), sum("B", 0, null), sum("C", 3, null)]), srs)!;
   expect(p.rows.map((r) => r.id)).toEqual(["A", "B"]);
+  expect(profile(grading([{ ...sum("A", 12, 62), cutoff: 60 } as ResultRow]), srs)!.rows[0].cutoff).toBe(60);
   expect(p.axis).toEqual({ lo: 35, hi: 90, step: 5 });
   // Bands are clipped to the axis; the typical one is shaded instead of mean ± 1 SD.
   expect(p.bands).toEqual([

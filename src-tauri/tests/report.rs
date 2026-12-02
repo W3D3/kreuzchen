@@ -253,6 +253,8 @@ fn srs_report_shows_signs_degrees_and_the_missing_answer() {
     assert!(shows(&pdf, "Ausprägung") && shows(&pdf, "unauffällig"));
     assert!(!shows(&pdf, "unauffällige"));
     assert!(pdf.contains("(RW 12)"));
+    // The total has a cut-off, shown beside its raw score as in the table.
+    assert!(pdf.contains("(RW 70 / 70)"));
     assert!(shows(&pdf, "Fehlende Antworten: 1 (Fragen 40)"));
 }
 

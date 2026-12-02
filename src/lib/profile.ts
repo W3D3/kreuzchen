@@ -31,7 +31,7 @@ export function pos(a: Axis, v: number): number {
 /** A value range on the axis, both ends inclusive. */
 export interface Zone { lo: number; hi: number; label: string }
 
-export interface ProfileRow { id: string; label: string; value: number; over: boolean; norm: NormValue | null }
+export interface ProfileRow { id: string; label: string; value: number; cutoff: number | null; over: boolean; norm: NormValue | null }
 
 export interface Profile {
   name: string;
@@ -50,7 +50,7 @@ export function profile(g: Grading, norms: Norms | null): Profile | null {
   for (const r of g.rows) {
     if (r.kind !== "sum") continue;
     const normed = norms ? r.id in norms.tables : !!r.norm;
-    if (normed) rows.push({ id: r.id, label: r.label, value: r.value, over: r.over, norm: r.norm ?? null });
+    if (normed) rows.push({ id: r.id, label: r.label, value: r.value, cutoff: r.cutoff, over: r.over, norm: r.norm ?? null });
   }
   const name = norms?.name ?? rows.find((r) => r.norm)?.norm?.name;
   if (name === undefined) return null;
