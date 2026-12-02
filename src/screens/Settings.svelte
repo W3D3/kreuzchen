@@ -14,9 +14,11 @@
     autoSaveResult,
     barContrast,
     dotContrast,
+    keyMode,
     previews,
     resultColors,
     resultLegend,
+    type KeyMode,
     type Look,
   } from "../lib/settings";
   import { applyResultColors } from "../lib/colors";
@@ -32,6 +34,8 @@
   const choices: [Theme, string][] = [["system", "Wie das System"], ["light", "Hell"], ["dark", "Dunkel"]];
   let autoSave = $state(autoSaveResult.load());
   let legend = $state(resultLegend.load());
+  let keys = $state<KeyMode>(keyMode.load());
+  const keyChoices: [KeyMode, string][] = [["definition", "Wie im Fragebogen festgelegt"], ["numbers", "Zahlenreihe 1, 2, 3 …"]];
 
   let colors = $state<ResultColors>(resultColors.load());
   const colorChoices: [keyof ResultColors, string][] = [
@@ -103,6 +107,35 @@
           </div>
         {/each}
       </RadioGroup.Root>
+    </Card.Content>
+  </Card.Root>
+
+  <Card.Root class="gap-4">
+    <Card.Header><Card.Title id="keys-label" class="text-[17px] font-bold">Tastenkürzel beim Ausfüllen</Card.Title></Card.Header>
+    <Card.Content class="flex flex-col gap-2 text-[15px]">
+      <RadioGroup.Root
+        bind:value={() => keys, (v) => { keys = v as KeyMode; keyMode.save(keys); }}
+        aria-labelledby="keys-label"
+        aria-describedby="keys-hint"
+        class="flex flex-wrap gap-x-8 gap-y-2"
+      >
+        {#each keyChoices as [value, label] (value)}
+          <div class="flex min-h-11 items-center gap-2.5">
+            <RadioGroup.Item {value} id="keys-{value}" class="size-5" />
+            <Label for="keys-{value}" class="cursor-pointer text-[15px]">{label}</Label>
+          </div>
+        {/each}
+      </RadioGroup.Root>
+      <p id="keys-hint" class="text-muted-foreground">
+        {#if keys === "numbers"}
+          Die erste Antwort liegt auf 1, die zweite auf 2 usw., die zehnte auf 0 – auch auf dem Ziffernblock. Die im
+          Fragebogen festgelegten Tasten (z. B. j/n) gelten dann nicht. Antworten ab der elften haben keine Taste und
+          bleiben anklickbar.
+        {:else}
+          Jeder Fragebogen legt seine Tasten selbst fest, z. B. 0–3 für eine Häufigkeitsskala oder j/n für Ja/Nein.
+        {/if}
+        Pfeiltasten, Enter, Tab und Entf funktionieren in beiden Fällen gleich.
+      </p>
     </Card.Content>
   </Card.Root>
 

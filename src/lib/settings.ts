@@ -30,6 +30,30 @@ export const resultLegend = flag("kreuzchen.resultLegend");
 /** Named when the colours were PDF-only; kept so stored choices stay. */
 export const RESULT_COLORS = "kreuzchen.pdfColors";
 
+/** Which keys pick answers while entering: the questionnaire's own, or the number row 1, 2, 3 … for every set. */
+export type KeyMode = "definition" | "numbers";
+
+const KEY_MODE = "kreuzchen.keyMode";
+
+export const parseKeyMode = (raw: string | null): KeyMode => (raw === "numbers" ? "numbers" : "definition");
+
+export const keyMode = {
+  load(): KeyMode {
+    try {
+      return parseKeyMode(localStorage.getItem(KEY_MODE));
+    } catch {
+      return "definition";
+    }
+  },
+  save(mode: KeyMode) {
+    try {
+      localStorage.setItem(KEY_MODE, mode);
+    } catch {
+      // Storage unavailable: the choice applies until the app closes.
+    }
+  },
+};
+
 /** The result colours' defaults, the app's light theme; `Colors::default()` in `src-tauri/src/report.rs`. */
 export const DEFAULT_RESULT_COLORS: ResultColors = {
   accent: "#1f6f78",

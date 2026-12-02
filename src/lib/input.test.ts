@@ -52,3 +52,31 @@ it("fitInput drops answers and fields a changed definition no longer has", () =>
   const kept = { fields: { subject_id: "K" }, answers: { "1": 0, "2": 1 } };
   expect(fitInput(d, kept)).toEqual({ input: kept, dropped: 0 });
 });
+
+it("shortcut labels follow the key mode", () => {
+  const sets = {
+    jn: ["Ja", "Nein"],
+    freq: ["nie", "selten", "oft", "immer"],
+    five: ["1", "2", "3", "4", "5"],
+    eleven: Array.from({ length: 11 }, (_, j) => `A${j}`),
+  };
+  const d = {
+    ...def,
+    answer_sets: sets,
+    shortcuts: { jn: "jn", freq: "0123" },
+    sections: [{ title: "T", intro: null, items: Object.keys(sets).map((answers, n) => ({ n, id: null, text: answers, answers, scale: null, key: null })) }],
+  } as Definition;
+  expect(entryItems(d).map((i) => i.shortcuts)).toEqual([
+    ["j", "n"],
+    ["0", "1", "2", "3"],
+    ["0", "1", "2", "3", "4"],
+    ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", ""],
+  ]);
+  expect(entryItems(d, "numbers").map((i) => i.shortcuts)).toEqual([
+    ["1", "2"],
+    ["1", "2", "3", "4"],
+    ["1", "2", "3", "4", "5"],
+    // The tenth option sits on 0, the eleventh has no key.
+    ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", ""],
+  ]);
+});

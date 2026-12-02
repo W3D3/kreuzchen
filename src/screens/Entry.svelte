@@ -14,6 +14,7 @@
   import { entryItems } from "../lib/input";
   import { localTimestamp } from "../lib/subject";
   import { entryKey } from "../lib/keyboard";
+  import { keyMode } from "../lib/settings";
   import type { Graded, Input, OpenedDefinition } from "../lib/types";
 
   let { opened, input, draft, notice = null, preview = null, onback, ongraded }: {
@@ -30,7 +31,8 @@
 
   // svelte-ignore state_referenced_locally
   const def = opened.definition;
-  const items = entryItems(def);
+  // Read on mount: the setting can only change on the Einstellungen tab, and going there closes the entry as a draft.
+  const items = entryItems(def, keyMode.load());
   // svelte-ignore state_referenced_locally
   let answers = $state<Record<string, number>>({ ...input.answers });
   // svelte-ignore state_referenced_locally

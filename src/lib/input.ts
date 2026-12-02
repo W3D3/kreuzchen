@@ -1,4 +1,5 @@
 import { defaultSubjectId } from "./subject";
+import type { KeyMode } from "./settings";
 import type { Definition, FieldValue, Input } from "./types";
 
 export function initialInput(def: Definition, now: Date): Input {
@@ -13,7 +14,10 @@ export function initialInput(def: Definition, now: Date): Input {
 /** `shortcuts[j]` is the key that picks `options[j]`; "" when it has none. */
 export interface EntryItem { key: string; text: string; options: string[]; shortcuts: string[]; section: number; scored: boolean }
 
-export function entryItems(def: Definition): EntryItem[] {
+/** The number row: options 1–9 on keys 1–9, the tenth on 0, any further one on none. */
+export const numberRowKey = (j: number): string => (j < 9 ? String(j + 1) : j === 9 ? "0" : "");
+
+export function entryItems(def: Definition, mode: KeyMode = "definition"): EntryItem[] {
   return def.sections.flatMap((s, section) =>
     s.items.map((i) => {
       const set = i.answers ?? def.default_answers ?? "";
@@ -23,7 +27,8 @@ export function entryItems(def: Definition): EntryItem[] {
         key: i.id ?? String(i.n),
         text: i.text,
         options,
-        shortcuts: options.map((_, j) => (keys ? [...keys][j] : j < 10 ? String(j) : "")),
+        shortcuts: options.map((_, j) =>
+          mode === "numbers" ? numberRowKey(j) : keys ? [...keys][j] : j < 10 ? String(j) : ""),
         section,
         scored: i.scale != null,
       };
