@@ -45,9 +45,9 @@ pub struct Colors {
 impl Default for Colors {
     fn default() -> Self {
         Colors {
-            accent: MID,
-            dot: DOT,
-            line: TRACE,
+            accent: ACCENT,
+            dot: DANGER,
+            line: MUTED,
             over: OVER,
             bar: BAR,
             row: ROW,

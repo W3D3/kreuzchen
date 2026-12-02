@@ -5,7 +5,7 @@
 
   let { profile: p, class: classOf }: {
     profile: Profile;
-    /** The „Einordnung“ of a row: its band and the --band-N level to colour it, or none. */
+    /** The „Einordnung“ of a row: its band and the --band-N level to colour it (0: neutral), or none. */
     class: (row: Profile["rows"][number]) => { band: string; level: number } | null;
   } = $props();
 
@@ -31,7 +31,7 @@
           <div class="flex items-center gap-2 border-b pr-3 last:border-b-0" style:height="{R}px">
             <span class="line-clamp-2 min-w-0 flex-1 text-[15px] leading-tight" title={r.label}>{r.label}</span>
             <span class="flex flex-col items-end font-mono tabular-nums">
-              <span class="text-[17px] font-bold {r.over ? 'text-over' : ''}">{r.norm?.value ?? "–"}</span>
+              <span class="text-[17px] font-bold {r.over ? 'text-viz-over' : ''}">{r.norm?.value ?? "–"}</span>
               <span class="text-[12px] whitespace-nowrap text-muted-foreground">RW {num(r.value)}{r.cutoff !== null ? ` / ${r.cutoff}` : ""}</span>
             </span>
           </div>
@@ -41,12 +41,12 @@
       <div class="relative min-w-0 flex-1">
         <div class="relative h-16 border-b text-muted-foreground">
           {#each p.bands as b (b.lo)}
-            <span class="absolute top-0 truncate px-0.5 text-center text-[12px] {b.label === p.shade?.label ? '' : 'font-bold text-viz-ink'}"
+            <span class="absolute top-0 truncate px-0.5 text-center text-[12px] {b.label === p.shade?.label ? '' : 'font-bold text-viz-accent'}"
               style:left="{left(b.lo)}%" style:width="{span(b.lo, b.hi)}%" title={b.label}>{b.label}</span>
           {/each}
           {#if p.middle}
             {#each p.middle as v, i (i)}
-              {#if inAxis(v)}<span class="absolute top-5 -translate-x-1/2 text-[12px] font-bold text-viz-ink" style:left="{pos(p.axis, v)}%">{["-s", "m", "+s"][i]}</span>{/if}
+              {#if inAxis(v)}<span class="absolute top-5 -translate-x-1/2 text-[12px] font-bold text-viz-accent" style:left="{pos(p.axis, v)}%">{["-s", "m", "+s"][i]}</span>{/if}
             {/each}
           {/if}
           {#each ticks as t (t)}
@@ -58,25 +58,25 @@
             <rect x="{left(p.shade.lo)}%" width="{span(p.shade.lo, p.shade.hi)}%" y="0" height="100%" fill="var(--viz-mid)" />
           {/if}
           {#each p.bands.slice(1) as b (b.lo)}
-            <line x1="{left(b.lo)}%" x2="{left(b.lo)}%" y1="0" y2="100%" stroke="var(--viz-bar)" stroke-width="1.5" stroke-dasharray="4 3" />
+            <line x1="{left(b.lo)}%" x2="{left(b.lo)}%" y1="0" y2="100%" stroke="var(--viz-accent)" stroke-width="1.5" stroke-dasharray="4 3" />
           {/each}
           {#each ticks as t (t)}
             <line x1="{pos(p.axis, t)}%" x2="{pos(p.axis, t)}%" y1="0" y2="100%" stroke="var(--line)" stroke-width="1" />
           {/each}
           {#if p.middle && inAxis(p.middle[1])}
-            <line x1="{pos(p.axis, p.middle[1])}%" x2="{pos(p.axis, p.middle[1])}%" y1="0" y2="100%" stroke="var(--viz-bar)" stroke-width="1.5" />
+            <line x1="{pos(p.axis, p.middle[1])}%" x2="{pos(p.axis, p.middle[1])}%" y1="0" y2="100%" stroke="var(--viz-accent)" stroke-width="1.5" />
           {/if}
           {#each p.rows.slice(1) as r, i (r.id)}
             <line x1="0" x2="100%" y1={(i + 1) * R} y2={(i + 1) * R} stroke="var(--line)" stroke-width="1" />
           {/each}
           {#each points.slice(1) as b, i (i)}
             {@const a = points[i]}
-            {#if a && b}<line x1="{a.x}%" y1={a.y} x2="{b.x}%" y2={b.y} stroke="var(--viz-bar)" stroke-width="2" />{/if}
+            {#if a && b}<line x1="{a.x}%" y1={a.y} x2="{b.x}%" y2={b.y} stroke="var(--viz-line)" stroke-width="2" />{/if}
           {/each}
           {#each points as pt, i (i)}
             {#if pt}
-              {#if pt.over}<circle cx="{pt.x}%" cy={pt.y} r="10" fill="none" stroke="var(--over)" stroke-width="2.5" />{/if}
-              <circle cx="{pt.x}%" cy={pt.y} r={pt.over ? 6.5 : 5.5} fill={pt.over ? "var(--over)" : "var(--viz-dot)"} stroke="var(--surface)" stroke-width="1.5" />
+              {#if pt.over}<circle cx="{pt.x}%" cy={pt.y} r="10" fill="none" stroke="var(--viz-over)" stroke-width="2.5" />{/if}
+              <circle cx="{pt.x}%" cy={pt.y} r={pt.over ? 6.5 : 5.5} fill="var(--viz-dot)" stroke="var(--surface)" stroke-width="1.5" />
             {/if}
           {/each}
         </svg>
@@ -88,11 +88,12 @@
             {@const c = classOf(r)}
             <div class="flex flex-col items-start justify-center gap-1 border-b pl-3 last:border-b-0" style:height="{R}px">
               {#if c}
-                <span class="max-w-full truncate rounded-full px-2 py-0.5 text-[13px] font-bold"
-                  style:background="var(--band-{c.level})" style:color="var(--band-{c.level}-fg)">{c.band}</span>
+                <span class="max-w-full truncate rounded-full px-2 py-0.5 text-[13px] font-bold {c.level > 0 ? '' : 'bg-muted text-foreground'}"
+                  style:background={c.level > 0 ? `var(--band-${c.level})` : null}
+                  style:color={c.level > 0 ? `var(--band-${c.level}-fg)` : null}>{c.band}</span>
               {/if}
               {#if r.over}
-                <span class="flex items-center gap-1 text-[13px] font-bold whitespace-nowrap text-over"><TriangleAlert class="size-3.5 shrink-0" aria-hidden="true" />über Cut-off</span>
+                <span class="flex items-center gap-1 text-[13px] font-bold whitespace-nowrap text-viz-over"><TriangleAlert class="size-3.5 shrink-0" aria-hidden="true" />über Cut-off</span>
               {/if}
             </div>
           {/each}

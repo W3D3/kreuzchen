@@ -1,3 +1,4 @@
+import { contrast, mix } from "./colors";
 import type { PdfColors } from "./types";
 
 /** On unless explicitly turned off. */
@@ -26,14 +27,14 @@ export const groupSavedByDate = flag("kreuzchen.groupSavedByDate");
 
 const PDF_COLORS = "kreuzchen.pdfColors";
 
-/** The PDF's own colours, `Colors::default()` in `src-tauri/src/report.rs`. */
+/** The result colours' defaults, the app's light theme; `Colors::default()` in `src-tauri/src/report.rs`. */
 export const DEFAULT_PDF_COLORS: PdfColors = {
-  accent: "#b85a14",
-  dot: "#8f3f0c",
-  line: "#d9822b",
-  over: "#9a3d0c",
-  bar: "#c96f1f",
-  row: "#fbf1e8",
+  accent: "#1f6f78",
+  dot: "#b42318",
+  line: "#5f6f75",
+  over: "#b4531a",
+  bar: "#4a9aa3",
+  row: "#ebeff0",
 };
 
 /** Stored colours, each `#rrggbb` or its default. */
@@ -73,21 +74,17 @@ export const pdfColors = {
 /** Fill opacity of the typical range and bar tracks, `SHADE_ALPHA` in `src-tauri/src/report/typeset.rs`. */
 export const SHADE_ALPHA = 0.16;
 
-const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
-const luminance = (rgb: number[]) => {
-  const [r, g, b] = rgb.map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-};
-
 /** WCAG contrast of the profile markers against the shaded middle range, on a white and a striped
  *  row; luminance alone, so it is what stays of them in grayscale. */
 export function dotContrast(c: PdfColors): number {
-  const dot = luminance(channels(c.dot));
-  const accent = channels(c.accent);
   return Math.min(
     ...["#ffffff", c.row].map((bg) => {
-      const band = luminance(channels(bg).map((v, i) => SHADE_ALPHA * accent[i] + (1 - SHADE_ALPHA) * v));
-      return (Math.max(dot, band) + 0.05) / (Math.min(dot, band) + 0.05);
+      const band = mix(bg, c.accent, SHADE_ALPHA);
+      return contrast(c.dot, band);
     }),
   );
 }
+
+/** Contrast of a bar under its cut-off against one over it, luminance alone: what tells them apart
+ *  in a grayscale print and for colour-blind readers, besides the icon and the wording. */
+export const barContrast = (c: PdfColors) => contrast(c.bar, c.over);

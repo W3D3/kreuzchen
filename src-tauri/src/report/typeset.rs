@@ -13,15 +13,12 @@ pub(super) const BOTTOM: f32 = H - 64.0;
 pub(super) const FG: u32 = 0x1d2a2f; // --fg
 pub(super) const MUTED: u32 = 0x5f6f75; // --muted
 pub(super) const LINE: u32 = 0xd3dbde; // --line
+pub(super) const ACCENT: u32 = 0x1f6f78; // --accent
+pub(super) const ROW: u32 = 0xebeff0; // --color-muted: --line at 45 % on --surface
 pub(super) const DANGER: u32 = 0xb42318; // --danger
-pub(super) const OVER: u32 = 0x9a3d0c; // --over
-
-// Result palette: the orange family of the `--viz-*` tokens, tuned for print.
-pub(super) const MID: u32 = 0xb85a14; // typical range, its labels, the band borders and the mean line
-pub(super) const DOT: u32 = 0x8f3f0c; // profile markers, dark enough for grayscale
-pub(super) const TRACE: u32 = 0xd9822b; // line joining the markers
-pub(super) const BAR: u32 = 0xc96f1f; // --viz-bar
-pub(super) const ROW: u32 = 0xfbf1e8; // warm stripe behind every other profile row
+pub(super) const OVER: u32 = 0xb4531a; // --over
+/// Bar under its cut-off: a lighter --accent, so a bar over it (--over) reads darker in grayscale.
+pub(super) const BAR: u32 = 0x4a9aa3;
 pub(super) const WHITE: u32 = 0xffffff; // --surface
 /// Fill opacity of the shaded typical range and the bar tracks, as graphics state `Shade`.
 pub(super) const SHADE_ALPHA: f32 = 0.16;

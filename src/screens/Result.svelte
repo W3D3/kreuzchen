@@ -173,7 +173,7 @@
     </section>
   {/if}
 
-  <section class="flex flex-col gap-4 overflow-hidden rounded-xl border border-l-[6px] px-6 py-5 shadow-sm {invalid.length ? 'border-destructive/50 border-l-destructive bg-destructive/8' : anyMet ? 'border-over/50 border-l-over bg-over-soft' : 'border-viz-bar/40 border-l-viz-bar bg-card'}">
+  <section class="flex flex-col gap-4 overflow-hidden rounded-xl border border-l-[6px] px-6 py-5 shadow-sm {invalid.length ? 'border-destructive/50 border-l-destructive bg-destructive/8' : anyMet ? 'border-over/50 border-l-over bg-over-soft' : 'border-primary/30 border-l-primary bg-primary/8'}">
     {#if invalid.length}
       <div class="flex items-start gap-4">
         <span class="flex size-11 shrink-0 items-center justify-center rounded-full bg-destructive text-background" aria-hidden="true">
@@ -189,7 +189,7 @@
       </div>
     {:else if g.verdict}
       <div class="flex items-center gap-4">
-        <span class="flex size-11 shrink-0 items-center justify-center rounded-full {anyMet ? 'bg-over text-background' : 'bg-viz-track text-viz-ink'}" aria-hidden="true">
+        <span class="flex size-11 shrink-0 items-center justify-center rounded-full {anyMet ? 'bg-over text-background' : 'bg-primary text-primary-foreground'}" aria-hidden="true">
           {#if anyMet}<TriangleAlert class="size-6" />{:else}<CircleCheck class="size-6" />{/if}
         </span>
         <div class="min-w-0">
@@ -252,10 +252,10 @@
                 <!-- Track to twice the cut-off, the cut-off marked at its middle. -->
                 <div class="relative h-3 w-32 shrink-0 rounded-sm bg-viz-track" role="img"
                   aria-label="{num(r.value)} von Cut-off {r.cutoff}{r.over ? ', darüber' : ''}">
-                  <div class="h-full rounded-sm {r.over ? 'bg-over' : 'bg-viz-bar'}" style:width="{meter(r.value, r.cutoff)}%"></div>
+                  <div class="h-full rounded-sm {r.over ? 'bg-viz-over' : 'bg-viz-bar'}" style:width="{meter(r.value, r.cutoff)}%"></div>
                   <div class="absolute inset-y-[-5px] left-1/2 w-0.5 -translate-x-1/2 bg-foreground"></div>
                 </div>
-                {#if r.over}<span class="flex items-center gap-1 text-[14px] font-bold whitespace-nowrap text-over"><TriangleAlert class="size-4 shrink-0" aria-hidden="true" />über Cut-off</span>{/if}
+                {#if r.over}<span class="flex items-center gap-1 text-[14px] font-bold whitespace-nowrap text-viz-over"><TriangleAlert class="size-4 shrink-0" aria-hidden="true" />über Cut-off</span>{/if}
               </div>
             {:else}
               <!-- An invalid result shows its cut-off only beside the raw score. -->
@@ -265,9 +265,9 @@
             {#if r.norm?.band}
               {@const b = bandLevel(tables, r.norm.band)}
               <span
-                class="justify-self-start rounded-full px-2.5 py-0.5 text-[14px] font-bold {b < 0 ? 'bg-muted text-foreground' : ''}"
-                style:background={b < 0 ? null : `var(--band-${b})`}
-                style:color={b < 0 ? null : `var(--band-${b}-fg)`}>{r.norm.band}</span>
+                class="justify-self-start rounded-full px-2.5 py-0.5 text-[14px] font-bold {b > 0 ? '' : 'bg-muted text-foreground'}"
+                style:background={b > 0 ? `var(--band-${b})` : null}
+                style:color={b > 0 ? `var(--band-${b}-fg)` : null}>{r.norm.band}</span>
             {:else}<span></span>{/if}
           {:else}
             <span class="col-span-4 text-[17px] font-bold">{r.answer ?? "–"}</span>
