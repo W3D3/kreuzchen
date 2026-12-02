@@ -109,6 +109,24 @@
      90,
      "schwer"
     ]
+   ],
+   "legend": [
+    [
+     "axis",
+     "Achse: T-Werte (Mittelwert m = 50, Standardabweichung s = 10)"
+    ],
+    [
+     "shade",
+     "Schattiert: typischer Bereich (Normbereich „unauffällig“)"
+    ],
+    [
+     "bands",
+     "Gestrichelt: Grenzen der Normbereiche (unauffällig, mild, moderat, schwer)"
+    ],
+    [
+     "ring",
+     "Ring: über dem Cut-off"
+    ]
    ]
   }
  },
@@ -175,7 +193,17 @@
     40,
     60
    ],
-   "bands": []
+   "bands": [],
+   "legend": [
+    [
+     "axis",
+     "Achse: T-Werte (Mittelwert m = 50, Standardabweichung s = 10)"
+    ],
+    [
+     "shade",
+     "Schattiert: typischer Bereich (-s bis +s)"
+    ]
+   ]
   }
  },
  {
@@ -259,7 +287,151 @@
     3,
     7
    ],
-   "bands": []
+   "bands": [],
+   "legend": [
+    [
+     "axis",
+     "Achse: Stanine-Werte (Mittelwert m = 5, Standardabweichung s = 2)"
+    ],
+    [
+     "shade",
+     "Schattiert: typischer Bereich (-s bis +s)"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "T 0–100 tables (SRS-2): table values beyond mean − 3 SD / + 4 SD stay off the axis, scores do not",
+  "grading": {
+   "fields": [],
+   "rows": [
+    {
+     "kind": "sum",
+     "id": "A",
+     "label": "Skala A",
+     "value": 12,
+     "cutoff": null,
+     "over": false,
+     "norm": {
+      "name": "T",
+      "value": 48,
+      "band": "unauffällig"
+     }
+    },
+    {
+     "kind": "sum",
+     "id": "B",
+     "label": "Skala B",
+     "value": 24,
+     "cutoff": 20,
+     "over": true,
+     "norm": {
+      "name": "T",
+      "value": 96,
+      "band": "schwer"
+     }
+    }
+   ],
+   "rules": [],
+   "caveats": [],
+   "invalid": [],
+   "verdict": null,
+   "missing": 0,
+   "missing_items": []
+  },
+  "norms": {
+   "name": "T",
+   "bands": [
+    {
+     "from": 0,
+     "label": "unauffällig"
+    },
+    {
+     "from": 60,
+     "label": "mild"
+    },
+    {
+     "from": 66,
+     "label": "moderat"
+    },
+    {
+     "from": 76,
+     "label": "schwer"
+    }
+   ],
+   "tables": {
+    "A": {
+     "0": 0,
+     "6": 24,
+     "12": 48,
+     "18": 72,
+     "21": 84,
+     "24": 96
+    },
+    "B": {
+     "0": 0,
+     "6": 24,
+     "12": 48,
+     "18": 72,
+     "21": 84,
+     "24": 96
+    }
+   }
+  },
+  "expect": {
+   "rows": [
+    "A",
+    "B"
+   ],
+   "axis": [
+    20,
+    100,
+    10
+   ],
+   "shade": [
+    20,
+    59
+   ],
+   "bands": [
+    [
+     20,
+     59,
+     "unauffällig"
+    ],
+    [
+     60,
+     65,
+     "mild"
+    ],
+    [
+     66,
+     75,
+     "moderat"
+    ],
+    [
+     76,
+     100,
+     "schwer"
+    ]
+   ],
+   "legend": [
+    [
+     "axis",
+     "Achse: T-Werte (Mittelwert m = 50, Standardabweichung s = 10)"
+    ],
+    [
+     "shade",
+     "Schattiert: typischer Bereich (Normbereich „unauffällig“)"
+    ],
+    [
+     "bands",
+     "Gestrichelt: Grenzen der Normbereiche (unauffällig, mild, moderat, schwer)"
+    ],
+    [
+     "ring",
+     "Ring: über dem Cut-off"
+    ]
+   ]
   }
  }
 ]

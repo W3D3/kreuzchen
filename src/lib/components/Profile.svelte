@@ -1,12 +1,14 @@
 <script lang="ts">
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
   import * as Card from "$lib/components/ui/card/index.js";
-  import { num, pos, type Profile } from "../profile";
+  import Legend from "./Legend.svelte";
+  import { legend, num, placeLabels, pos, type Profile } from "../profile";
 
-  let { profile: p, class: classOf }: {
+  let { profile: p, class: classOf, showLegend }: {
     profile: Profile;
     /** The „Einordnung“ of a row: its band and the --band-N level to colour it (0: neutral), or none. */
     class: (row: Profile["rows"][number]) => { band: string; level: number } | null;
+    showLegend: boolean;
   } = $props();
 
   // Row height in px: the SVG draws in it, the label rows are this tall.
@@ -20,6 +22,27 @@
   // Every other row striped, as in the PDF's profile and table.
   const stripe = (i: number) => (i % 2 ? "var(--viz-row)" : null);
   const classified = $derived(p.rows.some((r) => classOf(r) || r.over));
+
+  // Band names are placed in px like the PDF's (`placeLabels`): whole, lifted with a leader when
+  // their zone is too narrow. Measured again once the web font has loaded.
+  let chartW = $state(0);
+  let fontsReady = $state(false);
+  document.fonts?.ready.then(() => (fontsReady = true));
+  const ctx = document.createElement("canvas").getContext("2d");
+  function measure(s: string, bold: boolean): number {
+    if (!ctx) return s.length * 7;
+    ctx.font = `${bold ? 700 : 400} 12px "Atkinson Hyperlegible", system-ui, sans-serif`;
+    return ctx.measureText(s).width;
+  }
+  const labels = $derived.by(() => {
+    void fontsReady;
+    const cell = chartW / n;
+    const zones = p.bands.map((b) => ({ l: (b.lo - p.axis.lo) * cell, r: (b.hi - p.axis.lo + 1) * cell, w: measure(b.label, b.label !== p.shade?.label) }));
+    const placed = chartW ? placeLabels(zones, 0, chartW) : zones.map((z) => ({ x: z.l, lifted: false }));
+    return p.bands.map((b, i) => ({ ...b, ...placed[i], w: zones[i].w, centre: (zones[i].l + zones[i].r) / 2, typical: b.label === p.shade?.label }));
+  });
+  // Head room for the lifted names, in px.
+  const lift = $derived(labels.some((b) => b.lifted) ? 18 : 0);
 </script>
 
 <Card.Root class="gap-3 py-4">
@@ -28,7 +51,7 @@
     <div class="flex text-[13px]">
       <!-- Scale names and values -->
       <div class="w-[clamp(9rem,30%,17rem)] shrink-0">
-        <div class="flex h-16 items-end justify-between border-b pb-1 pl-2 font-bold text-muted-foreground"><span>Skala</span><span class="pr-3">{p.name}</span></div>
+        <div class="flex items-end justify-between border-b pb-1 pl-2 font-bold text-muted-foreground" style:height="{64 + lift}px"><span>Skala</span><span class="pr-3">{p.name}</span></div>
         {#each p.rows as r, i (r.id)}
           <div class="flex items-center gap-2 pr-3 pl-2" style:height="{R}px" style:background={stripe(i)}>
             <span class="line-clamp-2 min-w-0 flex-1 text-[15px] leading-tight" title={r.label}>{r.label}</span>
@@ -41,14 +64,21 @@
       </div>
       <!-- The chart: band and SD labels, tick values, then one SVG over all rows. -->
       <div class="relative min-w-0 flex-1">
-        <div class="relative h-16 border-b text-muted-foreground">
-          {#each p.bands as b (b.lo)}
-            <span class="absolute top-0 truncate px-0.5 text-center text-[12px] {b.label === p.shade?.label ? '' : 'font-bold text-viz-accent'}"
-              style:left="{left(b.lo)}%" style:width="{span(b.lo, b.hi)}%" title={b.label}>{b.label}</span>
+        <div class="relative border-b text-muted-foreground" style:height="{64 + lift}px" bind:clientWidth={chartW}>
+          {#each labels as b (b.lo)}
+            <span class="absolute text-[12px] whitespace-nowrap {b.typical ? '' : 'font-bold text-viz-accent'}"
+              style:left="{b.x}px" style:top="{b.lifted ? 0 : lift}px">{b.label}</span>
           {/each}
+          {#if lift}
+            <svg class="pointer-events-none absolute inset-0 size-full overflow-visible" aria-hidden="true">
+              {#each labels.filter((b) => b.lifted) as b (b.lo)}
+                <line x1={b.x + b.w / 2} y1="16" x2={b.centre} y2={lift + 9} stroke="var(--muted)" stroke-width="1" />
+              {/each}
+            </svg>
+          {/if}
           {#if p.middle}
             {#each p.middle as v, i (i)}
-              {#if inAxis(v)}<span class="absolute top-5 -translate-x-1/2 text-[12px] font-bold text-viz-accent" style:left="{pos(p.axis, v)}%">{["-s", "m", "+s"][i]}</span>{/if}
+              {#if inAxis(v)}<span class="absolute -translate-x-1/2 text-[12px] font-bold text-viz-accent" style:top="{lift + 20}px" style:left="{pos(p.axis, v)}%">{["-s", "m", "+s"][i]}</span>{/if}
             {/each}
           {/if}
           {#each ticks as t (t)}
@@ -60,7 +90,7 @@
             {#if i % 2}<rect x="0" width="100%" y={i * R} height={R} fill="var(--viz-row)" />{/if}
           {/each}
           {#if p.shade}
-            <rect x="{left(p.shade.lo)}%" width="{span(p.shade.lo, p.shade.hi)}%" y="0" height="100%" fill="var(--viz-mid)" />
+            <rect x="{left(p.shade.lo)}%" width="{span(p.shade.lo, p.shade.hi)}%" y="0" height="100%" fill="var(--viz-shade)" />
           {/if}
           {#each p.bands.slice(1) as b (b.lo)}
             <line x1="{left(b.lo)}%" x2="{left(b.lo)}%" y1="0" y2="100%" stroke="var(--viz-accent)" stroke-width="1.5" stroke-dasharray="4 3" />
@@ -85,7 +115,7 @@
       </div>
       {#if classified}
         <div class="w-[clamp(7rem,18%,10rem)] shrink-0">
-          <div class="flex h-16 items-end border-b pb-1 pl-3 font-bold text-muted-foreground">Einordnung</div>
+          <div class="flex items-end border-b pb-1 pl-3 font-bold text-muted-foreground" style:height="{64 + lift}px">Einordnung</div>
           {#each p.rows as r, i (r.id)}
             {@const c = classOf(r)}
             <div class="flex flex-col items-start justify-center gap-1 pl-3" style:height="{R}px" style:background={stripe(i)}>
@@ -102,5 +132,6 @@
         </div>
       {/if}
     </div>
+    {#if showLegend}<div class="mt-3"><Legend lines={legend(p)} /></div>{/if}
   </Card.Content>
 </Card.Root>

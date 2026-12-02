@@ -1,4 +1,4 @@
-import type { PdfColors } from "./types";
+import type { ResultColors } from "./types";
 
 const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 const toHex = (rgb: number[]) => "#" + rgb.map((v) => Math.round(v * 255).toString(16).padStart(2, "0")).join("");
@@ -36,24 +36,37 @@ export function readable(c: string, backgrounds: string[], min: number): string 
 export const SURFACE = { light: "#ffffff", dark: "#1b2428" } as const;
 
 /** Text on the result cards, `--fg` in `src/app.css`. */
-const TEXT = { light: "#1d2a2f", dark: "#e4ecee" } as const;
+export const TEXT = { light: "#1d2a2f", dark: "#e4ecee" } as const;
+
+/** Grid lines, `--line` in `src/app.css`. */
+export const GRID = { light: "#d3dbde", dark: "#2d3a3f" } as const;
 
 /** Tint of the shaded typical range and the bar tracks; dark needs more to show at all. */
 const TINT = { light: 0.16, dark: 0.3 } as const;
 
+/** Tint of the verdict box behind a finding; light enough that the default „auffällig“ stays as picked. */
+const SOFT = { light: 0.07, dark: 0.16 } as const;
+
+/** `#rrggbb` at opacity `alpha`, as `#rrggbbaa`. */
+export const translucent = (c: string, alpha: number) => c + Math.round(alpha * 255).toString(16).padStart(2, "0");
+
 /** The result colours for one theme as CSS custom properties (without the leading `--`). Lines
  *  and markers keep ≥ 3:1 and text ≥ 4.5:1 against what they are drawn on (WCAG 1.4.11 / 1.4.3). */
-export function resultPalette(c: PdfColors, theme: "light" | "dark"): Record<string, string> {
+export function resultPalette(c: ResultColors, theme: "light" | "dark"): Record<string, string> {
   const surface = SURFACE[theme];
   const accent = readable(c.accent, [surface], 3);
-  const mid = mix(surface, theme === "light" ? c.accent : accent, TINT[theme]);
-  const over = readable(c.over, [surface], 4.5);
+  const shade = translucent(theme === "light" ? c.accent : accent, TINT[theme]);
+  // The typical range on a plain row; translucent, so the row stripes show through as in the PDF.
+  const mid = mix(surface, shade.slice(0, 7), TINT[theme]);
+  const soft = mix(surface, readable(c.over, [surface], 4.5), SOFT[theme]);
+  const over = readable(c.over, [surface, soft], 4.5);
   const vars: Record<string, string> = {
     "viz-accent": readable(c.accent, [surface, mid], 4.5),
-    "viz-mid": mid,
+    "viz-shade": shade,
     "viz-dot": readable(c.dot, [surface, mid], 3),
     "viz-line": readable(c.line, [surface, mid], 3),
     "viz-over": over,
+    "viz-over-soft": soft,
     "viz-bar": readable(c.bar, [surface], 3),
     "viz-track": mix(surface, c.bar, TINT[theme]),
     // Every other table and profile row, as in the PDF; faded until text on it stays ≥ 4.5:1.
@@ -71,7 +84,7 @@ export function resultPalette(c: PdfColors, theme: "light" | "dark"): Record<str
 }
 
 /** Sets the light and the dark result palette on `root`; `src/app.css` picks one by theme. */
-export function applyResultColors(root: { style: { setProperty(name: string, value: string): void } }, c: PdfColors) {
+export function applyResultColors(root: { style: { setProperty(name: string, value: string): void } }, c: ResultColors) {
   for (const theme of ["light", "dark"] as const) {
     for (const [name, value] of Object.entries(resultPalette(c, theme))) {
       root.style.setProperty(`--${name}-${theme[0]}`, value);

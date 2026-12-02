@@ -48,24 +48,25 @@ body:not(.tech) .tech { display: none }
   &:where([data-theme="dark"] *) { @slot; }
 }
 
-/* Destructive red is kept apart from --over (orange = "über Cut-off") and from the result colours.
-   Result charts take their colours from the setting „Farben für Ergebnisse“: `applyResultColors`
-   in src/lib/colors.ts sets a light (-l) and a dark (-d) variant of each, picked here by theme. */
+/* Destructive red („Nicht auswertbar“) is kept apart from --over (warnings) and from the result
+   colours. Results, „auffällig“ included, take their colours from the setting „Farben für
+   Ergebnisse“: `applyResultColors` in src/lib/colors.ts sets a light (-l) and a dark (-d) variant
+   of each, picked here by theme. */
 :root {
   --danger: #b42318;
-  --viz-accent: var(--viz-accent-l); --viz-mid: var(--viz-mid-l); --viz-dot: var(--viz-dot-l); --viz-line: var(--viz-line-l); --viz-over: var(--viz-over-l); --viz-bar: var(--viz-bar-l); --viz-track: var(--viz-track-l); --viz-row: var(--viz-row-l);
+  --viz-accent: var(--viz-accent-l); --viz-shade: var(--viz-shade-l); --viz-dot: var(--viz-dot-l); --viz-line: var(--viz-line-l); --viz-over: var(--viz-over-l); --viz-over-soft: var(--viz-over-soft-l); --viz-bar: var(--viz-bar-l); --viz-track: var(--viz-track-l); --viz-row: var(--viz-row-l);
   --band-1: var(--band-1-l); --band-1-fg: var(--band-1-fg-l); --band-2: var(--band-2-l); --band-2-fg: var(--band-2-fg-l); --band-3: var(--band-3-l); --band-3-fg: var(--band-3-fg-l);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --danger: #f2877e;
-    --viz-accent: var(--viz-accent-d); --viz-mid: var(--viz-mid-d); --viz-dot: var(--viz-dot-d); --viz-line: var(--viz-line-d); --viz-over: var(--viz-over-d); --viz-bar: var(--viz-bar-d); --viz-track: var(--viz-track-d); --viz-row: var(--viz-row-d);
+    --viz-accent: var(--viz-accent-d); --viz-shade: var(--viz-shade-d); --viz-dot: var(--viz-dot-d); --viz-line: var(--viz-line-d); --viz-over: var(--viz-over-d); --viz-over-soft: var(--viz-over-soft-d); --viz-bar: var(--viz-bar-d); --viz-track: var(--viz-track-d); --viz-row: var(--viz-row-d);
     --band-1: var(--band-1-d); --band-1-fg: var(--band-1-fg-d); --band-2: var(--band-2-d); --band-2-fg: var(--band-2-fg-d); --band-3: var(--band-3-d); --band-3-fg: var(--band-3-fg-d);
   }
 }
 :root[data-theme="dark"] {
   --danger: #f2877e;
-  --viz-accent: var(--viz-accent-d); --viz-mid: var(--viz-mid-d); --viz-dot: var(--viz-dot-d); --viz-line: var(--viz-line-d); --viz-over: var(--viz-over-d); --viz-bar: var(--viz-bar-d); --viz-track: var(--viz-track-d); --viz-row: var(--viz-row-d);
+  --viz-accent: var(--viz-accent-d); --viz-shade: var(--viz-shade-d); --viz-dot: var(--viz-dot-d); --viz-line: var(--viz-line-d); --viz-over: var(--viz-over-d); --viz-over-soft: var(--viz-over-soft-d); --viz-bar: var(--viz-bar-d); --viz-track: var(--viz-track-d); --viz-row: var(--viz-row-d);
   --band-1: var(--band-1-d); --band-1-fg: var(--band-1-fg-d); --band-2: var(--band-2-d); --band-2-fg: var(--band-2-fg-d); --band-3: var(--band-3-d); --band-3-fg: var(--band-3-fg-d);
 }
 
@@ -99,6 +100,7 @@ body:not(.tech) .tech { display: none }
   --color-viz-track: var(--viz-track);
   --color-viz-bar: var(--viz-bar);
   --color-viz-over: var(--viz-over);
+  --color-viz-over-soft: var(--viz-over-soft);
   --color-viz-accent: var(--viz-accent);
   --color-border: var(--line);
   --color-input: var(--line);

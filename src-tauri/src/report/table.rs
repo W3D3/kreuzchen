@@ -10,20 +10,20 @@ const T_CUT: f32 = 315.0;
 const T_NORM: f32 = 368.0;
 const T_BAR: f32 = 64.0;
 
-/// `valid`: the result is evaluable. Only then do scores with a cut-off get a bar and an
-/// „Einordnung“; an invalid one gets neither, as „unauffällig“ would be a finding too.
-/// `normed`: the definition or the result has norms. Without, „Einordnung“ reads „auffällig“ or
-/// „unauffällig“ for every scale with a cut-off; with, it holds the norm band and „über Cut-off“,
-/// see [`class`].
-pub(super) fn table(
-    d: &mut Doc,
-    rows: &[&ResultRow],
-    valid: bool,
-    normed: bool,
-    typical: Option<&str>,
-    colors: &Colors,
-) {
-    heading(d, "Ergebnisse");
+/// `rows` of `r` under the heading `title`. Only an evaluable result gives scores with a cut-off a
+/// bar and an „Einordnung“; an invalid one gets neither, as „unauffällig“ would be a finding too.
+/// Without norms in the definition or the result, „Einordnung“ reads „auffällig“ or „unauffällig“
+/// for every scale with a cut-off; with, it holds the norm band and „über Cut-off“, see [`class`].
+pub(super) fn table(d: &mut Doc, r: &Report, rows: &[&ResultRow], title: &str) {
+    let colors = &r.colors;
+    let valid = r.grading.invalid.is_empty();
+    let normed = r.norms.is_some()
+        || r.grading
+            .rows
+            .iter()
+            .any(|row| matches!(row, ResultRow::Sum { norm: Some(_), .. }));
+    let typical = typical(r.norms.as_ref());
+    heading(d, title);
     let cutoff_wording = valid && !normed;
     let norm_column = rows
         .iter()
@@ -72,7 +72,7 @@ pub(super) fn table(
             ),
             ResultRow::Sum { .. } => vec![],
         };
-        let h = P_ROW.max(label.len().max(answer.len()) as f32 * P_LEADING + 9.0);
+        let h = row_height(label.len().max(answer.len()));
         if d.y + h > BOTTOM {
             d.line(M, d.y, W - M, d.y, 0.8, FG);
             d.new_page();
@@ -88,8 +88,7 @@ pub(super) fn table(
         }
         stripe = !stripe;
         let mid = top + h / 2.0;
-        let first =
-            |lines: usize, size: f32| mid - lines as f32 * P_LEADING / 2.0 + size * 0.8 + 0.5;
+        let first = |lines: usize, size: f32| first_baseline(mid, lines, size);
         for (j, l) in label.iter().enumerate() {
             let y = first(label.len(), 9.0) + j as f32 * P_LEADING;
             text(c, M, y, Font::Regular, 9.0, l);
@@ -154,11 +153,14 @@ pub(super) fn table(
         d.y += h;
     }
     d.line(M, d.y, W - M, d.y, 0.8, FG);
+    if bars && r.legend {
+        legend_block(d, &[(Symbol::Bar, BAR_LEGEND.into())], colors);
+    }
 }
 
 /// A score's bar from `x`, `y` (top): the track runs to twice the cut-off, marked at its middle.
 /// Over the cut-off the bar takes the „auffällig“ colour, which is also darker in grayscale.
-fn cutoff_bar(c: &mut Content, x: f32, y: f32, share: f32, over: bool, colors: &Colors) {
+fn cutoff_bar(c: &mut Content, x: f32, y: f32, share: f32, over: bool, colors: &ResultColors) {
     const BAR_H: f32 = 7.0;
     c.save_state().set_parameters(Name(b"Shade"));
     ink(c, colors.bar);

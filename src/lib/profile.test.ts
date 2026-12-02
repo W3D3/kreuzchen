@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { axis, bandLevel, middle, num, pos, profile } from "./profile";
+import { axis, bandLevel, legend, middle, num, placeLabels, pos, profile } from "./profile";
 import cases from "../../fixtures/profile.json";
 import type { Grading, Norms, ResultRow } from "./types";
 
@@ -44,7 +44,22 @@ it.each(cases)("profile matches the PDF's: $name", (c) => {
     axis: [p.axis.lo, p.axis.hi, p.axis.step],
     shade: p.shade && [p.shade.lo, p.shade.hi],
     bands: p.bands.map((b) => [b.lo, b.hi, b.label]),
+    legend: legend(p).map((l) => [l.symbol, l.text]),
   }).toEqual(c.expect);
+});
+
+it("band names that do not fit their zone are lifted whole and kept apart, as in the PDF", () => {
+  // SRS-2 bands on a T 0–100 axis: „mild“ and „moderat“ get 15 and 25 units.
+  const zones = [{ l: 218, r: 367, w: 40 }, { l: 367, r: 382, w: 16 }, { l: 382, r: 407, w: 30 }, { l: 407, r: 469, w: 26 }];
+  const placed = placeLabels(zones, 218, 469);
+  expect(placed.map((p) => p.lifted)).toEqual([false, true, true, false]);
+  expect(placed[0].x).toBe((218 + 367 - 40) / 2);
+  expect(placed[1].x + 16 + 6).toBeLessThanOrEqual(placed[2].x);
+  expect(placed[1].x).toBeGreaterThanOrEqual(218);
+  expect(placed[2].x + 30).toBeLessThanOrEqual(469);
+  // Crowded at the right end: pushed back left, still apart.
+  const right = placeLabels([{ l: 400, r: 460, w: 20 }, { l: 460, r: 465, w: 30 }, { l: 465, r: 469, w: 30 }], 218, 469);
+  expect(right.map((p) => p.x)).toEqual([420, 469 - 30 - 6 - 30, 469 - 30]);
 });
 
 it("profile rows keep the cut-off for display beside the raw score", () => {

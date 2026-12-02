@@ -54,13 +54,26 @@ fn srs(name: &str) -> String {
 }
 
 fn srs_with(name: &str, colors: serde_json::Value) -> String {
-    let scales = [
-        ("A", "Soziale Wahrnehmung", 4),
-        ("B", "Soziale Kognition", 12),
-        ("C", "Soziale Kommunikation", 16),
-        ("D", "Soziale Motivation", 20),
-        ("E", "Restriktive Interessen und repetitives Verhalten", 18),
+    let (yaml, answers) = srs_yaml([4, 12, 16, 20, 18], |r| 38 + 2 * r);
+    render_with(name, &yaml, answers, colors)
+}
+
+/// The SRS-like definition with the scales' raw scores `raws` (0–24) and the T value `t` of each
+/// raw score (the total's raw score is five times as high).
+fn srs_yaml(raws: [i64; 5], t: fn(i64) -> i64) -> (String, Vec<(String, usize)>) {
+    let labels = [
+        "Soziale Wahrnehmung",
+        "Soziale Kognition",
+        "Soziale Kommunikation",
+        "Soziale Motivation",
+        "Restriktive Interessen und repetitives Verhalten",
     ];
+    let scales: Vec<(&str, &str, i64)> = ["A", "B", "C", "D", "E"]
+        .into_iter()
+        .zip(labels)
+        .zip(raws)
+        .map(|((id, label), raw)| (id, label, raw))
+        .collect();
     let mut yaml = String::from(
         "schema: 1\nid: srs\nversion: \"1\"\ntitle: Skala zur Erfassung sozialer Reaktivität\n\
          cutoff_compare: \">=\"\n\
@@ -68,7 +81,7 @@ fn srs_with(name: &str, colors: serde_json::Value) -> String {
          keys: { k: [0, 1, 2, 3] }\ndefault_answers: haeufigkeit\n\
          fields: [{ id: subject_id, label: Kennung, type: text }]\nscales:\n",
     );
-    for (id, label, _) in scales {
+    for (id, label, _) in &scales {
         yaml += &format!("  - {{ id: {id}, label: \"{label}\" }}\n");
     }
     yaml += "derived:\n  - { id: gesamt, label: Gesamtrohwert, value: A + B + C + D + E, cutoff: 70 }\n\
@@ -88,15 +101,13 @@ fn srs_with(name: &str, colors: serde_json::Value) -> String {
     yaml += "result: [gesamt, A, B, C, D, E]\nnorms:\n  name: T\n  bands:\n\
              \x20   - { from: 0, label: unauffällig }\n    - { from: 60, label: mild }\n\
              \x20   - { from: 66, label: moderat }\n    - { from: 76, label: schwer }\n  tables:\n";
-    for (id, _, _) in scales {
-        let t: Vec<String> = (0..=24).map(|r| format!("{r}: {}", 38 + 2 * r)).collect();
+    for (id, _, _) in &scales {
+        let t: Vec<String> = (0..=24).map(|r| format!("{r}: {}", t(r))).collect();
         yaml += &format!("    {id}: {{ {} }}\n", t.join(", "));
     }
-    let t: Vec<String> = (0..=24)
-        .map(|r| format!("{}: {}", 5 * r, 38 + 2 * r))
-        .collect();
+    let t: Vec<String> = (0..=24).map(|r| format!("{}: {}", 5 * r, t(r))).collect();
     yaml += &format!("    gesamt: {{ {} }}\n", t.join(", "));
-    render_with(name, &yaml, answers, colors)
+    (yaml, answers)
 }
 
 /// Like the MBAS: cut-offs, no norms. Two scales reach their cut-off exactly, one stays under it,
@@ -155,6 +166,16 @@ fn render_with(
     answers: Vec<(String, usize)>,
     colors: serde_json::Value,
 ) -> String {
+    render_report(name, yaml, answers, serde_json::json!({ "colors": colors }))
+}
+
+/// Renders with `extra` report fields, e.g. `{"legend": false}`.
+fn render_report(
+    name: &str,
+    yaml: &str,
+    answers: Vec<(String, usize)>,
+    extra: serde_json::Value,
+) -> String {
     let q = kreuzchen_engine::load(yaml).unwrap();
     let input = Input {
         fields: BTreeMap::from([(
@@ -164,14 +185,17 @@ fn render_with(
         answers: answers.into_iter().collect(),
     };
     // Through JSON as from the frontend, where norm table keys are strings.
-    let report: Report = serde_json::from_value(serde_json::json!({
+    let mut report = serde_json::json!({
         "title": q.def.title,
         "date": "17.11.2026 14:30",
         "grading": q.grade(&input).unwrap(),
         "norms": q.def.norms,
-        "colors": colors,
-    }))
-    .unwrap();
+    });
+    report
+        .as_object_mut()
+        .unwrap()
+        .extend(extra.as_object().unwrap().clone());
+    let report: Report = serde_json::from_value(report).unwrap();
     let bytes = pdf(&report);
     fs::write(
         format!("{}/{name}.pdf", env!("CARGO_TARGET_TMPDIR")),
@@ -187,6 +211,14 @@ fn render_with(
 fn count(pdf: &str, s: &str) -> usize {
     let hex: String = s.chars().map(|c| format!("{:02X}", c as u32)).collect();
     pdf.matches(&format!("({s}) Tj")).count() + pdf.matches(&format!("<{hex}> Tj")).count()
+}
+
+/// Where `pdf` shows `s`, as is or hex-encoded.
+fn find(pdf: &str, s: &str) -> usize {
+    let hex: String = s.chars().map(|c| format!("{:02X}", c as u32)).collect();
+    pdf.find(&format!("({s})"))
+        .or_else(|| pdf.find(&format!("<{hex}>")))
+        .unwrap_or_else(|| panic!("{s} not shown"))
 }
 
 /// Whether `pdf` shows `s`: as is, or hex-encoded when the string has non-ASCII bytes.
@@ -370,7 +402,9 @@ fn chosen_colours_reach_the_pdf_and_bad_ones_fall_back() {
 
 #[test]
 fn profile_names_the_bands_and_rings_scores_over_their_cutoff() {
-    let pdf = srs_with("srs_farben", serde_json::json!({ "over": "#ff0000" }));
+    let (yaml, answers) = srs_yaml([4, 12, 16, 20, 18], |r| 38 + 2 * r);
+    let settings = serde_json::json!({ "colors": { "over": "#ff0000" }, "legend": false });
+    let pdf = render_report("srs_farben", &yaml, answers, settings);
     // Band names above the axis, besides the degrees in the „Einordnung“ column.
     for band in ["(mild) Tj", "(moderat) Tj", "(schwer) Tj"] {
         assert!(pdf.contains(band), "{band}");
@@ -440,4 +474,127 @@ fn results_table_stripes_every_other_row_like_the_profile() {
         .collect();
     assert_eq!(stripes.len(), 2, "{stripes:?}");
     assert!(stripes.iter().all(|l| l.contains(" 495 ")), "{stripes:?}");
+}
+
+/// The T value of an SRS-2 raw score 0–24, spanning T 0–96 as the real tables do.
+fn wide(r: i64) -> i64 {
+    4 * r
+}
+
+#[test]
+fn band_names_stay_whole_on_a_t_0_to_100_table() {
+    // Table ends past mean − 3 SD / + 4 SD stay off the axis, so every band name fits its zone.
+    let (yaml, answers) = srs_yaml([4, 12, 16, 20, 18], wide);
+    let pdf = render("srs_t0_100", &yaml, answers);
+    for band in ["(mild) Tj", "(moderat) Tj", "(schwer) Tj"] {
+        assert!(pdf.contains(band), "{band}");
+    }
+    assert!(pdf.contains("(10) Tj") && pdf.contains("(90) Tj"));
+    assert!(!pdf.contains("(0) Tj") && !pdf.contains("(100) Tj"));
+    // Scores at both table ends stretch the axis to 0–100: the narrow bands' names are lifted
+    // above their zones, still whole.
+    let (yaml, answers) = srs_yaml([0, 12, 16, 24, 18], wide);
+    let pdf = render("srs_t0_100_extrem", &yaml, answers);
+    assert!(pdf.contains("(0) Tj") && pdf.contains("(100) Tj"));
+    for band in ["(mild) Tj", "(moderat) Tj", "(schwer) Tj"] {
+        assert!(pdf.contains(band), "{band}");
+    }
+}
+
+#[test]
+fn verdict_of_a_met_rule_takes_the_auffaellig_colour_from_the_settings() {
+    let colors = serde_json::json!({ "over": "#ff0000" });
+    let pdf = srs_with("srs_urteil", colors.clone());
+    let at = find(&pdf, "Hinweis auf eine Autismus-Spektrum-Störung");
+    let fill = pdf[..at].rfind(" rg\n").unwrap();
+    assert_eq!(
+        &pdf[fill - 5..fill],
+        "1 0 0",
+        "verdict filled in the chosen colour"
+    );
+    // Nothing met: the verdict stays in the text colour.
+    let (yaml, answers) = srs_yaml([0, 0, 0, 0, 0], |r| 38 + 2 * r);
+    let pdf = render_with("srs_urteil_unauffaellig", &yaml, answers, colors);
+    let at = find(&pdf, "Unauffällig");
+    let fill = pdf[..at].rfind(" rg\n").unwrap();
+    assert_ne!(&pdf[fill - 5..fill], "1 0 0");
+}
+
+#[test]
+fn legend_explains_what_the_result_shows_unless_turned_off() {
+    let pdf = srs("srs_legende");
+    for line in [
+        "Achse: T-Werte (Mittelwert m = 50, Standardabweichung s = 10)",
+        // „“ are CP1252 bytes, which `shows` does not map.
+        "Schattiert: typischer Bereich (Normbereich ",
+        "Gestrichelt: Grenzen der Normbereiche (unauffällig, mild, moderat, schwer)",
+        "Ring: über dem Cut-off",
+    ] {
+        assert!(shows(&pdf, line), "{line}");
+    }
+    // All scales are in the profile: no bars, so no bar legend.
+    assert!(!pdf.contains("Balken"));
+    let (yaml, answers) = srs_yaml([4, 12, 16, 20, 18], |r| 38 + 2 * r);
+    let off = render_report(
+        "srs_ohne_legende",
+        &yaml,
+        answers,
+        serde_json::json!({ "legend": false }),
+    );
+    assert!(!off.contains("Achse") && !off.contains("Schattiert") && !off.contains("Ring"));
+
+    // Stanine without bands or cut-offs: the axis and the middle range only.
+    let pdf = stanine("stanine_legende", 6);
+    assert!(shows(
+        &pdf,
+        "Achse: Stanine-Werte (Mittelwert m = 5, Standardabweichung s = 2)"
+    ));
+    assert!(shows(&pdf, "Schattiert: typischer Bereich (-s bis +s)"));
+    assert!(!pdf.contains("Gestrichelt") && !pdf.contains("Ring"));
+
+    // Bars: their own line, also left out when off.
+    let (yaml, answers) = cutoffs_yaml(">=");
+    let pdf = render("koerperbild_legende", &yaml, answers.clone());
+    assert!(shows(
+        &pdf,
+        "Balken: Rohwert im Verhältnis zum Cut-off (senkrechter Strich)"
+    ));
+    assert!(!pdf.contains("Achse"));
+    let off = render_report(
+        "koerperbild_ohne_legende",
+        &yaml,
+        answers,
+        serde_json::json!({ "legend": false }),
+    );
+    assert!(!off.contains("Balken"));
+}
+
+/// Cut-off scales of which A and B also have T tables.
+fn mixed_yaml() -> (String, Vec<(String, usize)>) {
+    let (yaml, answers) = cutoffs_yaml(">=");
+    let t = (0..=9)
+        .map(|r| format!("{r}: {}", 40 + 4 * r))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let yaml =
+        yaml + &format!("norms:\n  name: T\n  tables:\n    A: {{ {t} }}\n    B: {{ {t} }}\n");
+    (yaml, answers)
+}
+
+#[test]
+fn mixed_results_separate_the_profile_from_the_other_scales() {
+    let (yaml, answers) = mixed_yaml();
+    for (name, legend) in [("gemischt", true), ("gemischt_ohne_legende", false)] {
+        let pdf = render_report(
+            name,
+            &yaml,
+            answers.clone(),
+            serde_json::json!({ "legend": legend }),
+        );
+        let profile = pdf.find("(Profil (T-Werte)) Tj").expect("profile heading");
+        let rest = pdf.find("(Weitere Skalen) Tj").expect("table heading");
+        assert!(profile < rest);
+        assert!(!pdf.contains("(Ergebnisse)"));
+        assert_eq!(shows(&pdf, "Balken: Rohwert"), legend, "{name}");
+    }
 }

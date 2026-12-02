@@ -61,7 +61,9 @@ export function profile(g: Grading, norms: Norms | null): Profile | null {
   if (name === undefined) return null;
   const mid = middle(name);
   const values = rows.flatMap((r) => (r.norm ? [r.norm.value] : []));
-  if (norms) values.push(...rows.flatMap((r) => Object.values(norms.tables[r.id] ?? {})));
+  // Table ends far from the mean (SRS-2: T 0–96) would squeeze the bands; the scores stay on the axis.
+  const near = (v: number) => !mid || (v >= mid[1] - 3 * (mid[1] - mid[0]) && v <= mid[1] + 4 * (mid[1] - mid[0]));
+  if (norms) values.push(...rows.flatMap((r) => Object.values(norms.tables[r.id] ?? {})).filter(near));
   else if (mid) values.push(...mid);
   const a = axis(values);
   if (!a) return null;
@@ -83,4 +85,47 @@ export function bandLevel(norms: Norms | null, band: string): number {
   const mean = middle(norms!.name)?.[1];
   const typical = mean === undefined ? 0 : Math.max(raw.findLastIndex((b) => mean >= b.from), 0);
   return Math.min(Math.abs(i - typical), 3);
+}
+
+/** Where the band names go, given each zone's `l`eft and `r`ight end and the name's `w`idth. A name
+ *  that fits its zone is centred in it; the others are `lifted` to a row above, each centred over
+ *  its zone as far as its lifted neighbours and the axis ends `lo`..`hi` allow, with a leader down
+ *  to the zone. None is cut. `place` in `src-tauri/src/report.rs`. */
+export function placeLabels(zones: { l: number; r: number; w: number }[], lo: number, hi: number): { x: number; lifted: boolean }[] {
+  const GAP = 6;
+  const out = zones.map((z) => ({ x: (z.l + z.r - z.w) / 2, lifted: z.w > z.r - z.l - 2 }));
+  const lifted = zones.flatMap((_, i) => (out[i].lifted ? [i] : []));
+  let edge = lo;
+  for (const i of lifted) {
+    out[i].x = Math.max(out[i].x, edge);
+    edge = out[i].x + zones[i].w + GAP;
+  }
+  edge = hi;
+  for (const i of lifted.reverse()) {
+    out[i].x = Math.min(out[i].x, edge - zones[i].w);
+    edge = out[i].x - GAP;
+  }
+  return out;
+}
+
+/** A legend line and the sample drawn before it; `Symbol` in `src-tauri/src/report.rs`. */
+export interface LegendLine { symbol: "axis" | "shade" | "bands" | "ring" | "bar"; text: string }
+
+export const BAR_LEGEND: LegendLine = { symbol: "bar", text: "Balken: Rohwert im Verhältnis zum Cut-off (senkrechter Strich)" };
+
+/** The legend lines that apply to profile `p`, as the PDF's (`Profile::legend`). */
+export function legend(p: Profile): LegendLine[] {
+  const axis = p.middle
+    ? `Achse: ${p.name}-Werte (Mittelwert m = ${p.middle[1]}, Standardabweichung s = ${p.middle[1] - p.middle[0]})`
+    : `Achse: ${p.name}-Werte`;
+  const lines: LegendLine[] = [{ symbol: "axis", text: axis }];
+  if (p.shade) {
+    const range = p.shade.label ? `Normbereich „${p.shade.label}“` : "-s bis +s";
+    lines.push({ symbol: "shade", text: `Schattiert: typischer Bereich (${range})` });
+  }
+  if (p.bands.length > 1) {
+    lines.push({ symbol: "bands", text: `Gestrichelt: Grenzen der Normbereiche (${p.bands.map((b) => b.label).join(", ")})` });
+  }
+  if (p.rows.some((r) => r.over && r.norm)) lines.push({ symbol: "ring", text: "Ring: über dem Cut-off" });
+  return lines;
 }
