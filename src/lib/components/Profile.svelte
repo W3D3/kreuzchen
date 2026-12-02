@@ -1,7 +1,7 @@
 <script lang="ts">
   import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
   import * as Card from "$lib/components/ui/card/index.js";
-  import { pos, type Profile } from "../profile";
+  import { num, pos, type Profile } from "../profile";
 
   let { profile: p, class: classOf }: {
     profile: Profile;
@@ -9,7 +9,6 @@
     class: (row: Profile["rows"][number]) => { band: string; level: number } | null;
   } = $props();
 
-  const num = (v: number) => v.toLocaleString("de-DE", { maximumFractionDigits: 2, useGrouping: false });
   // Row height in px: the SVG draws in it, the label rows are this tall.
   const R = 56;
   const n = $derived(p.axis.hi - p.axis.lo + 1);

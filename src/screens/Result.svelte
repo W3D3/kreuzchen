@@ -22,7 +22,7 @@
   import { formatCreatedAt, localTimestamp, pdfName } from "../lib/subject";
   import { compactItems } from "../lib/ranges";
   import { meter } from "../lib/meter";
-  import { bandLevel, profile } from "../lib/profile";
+  import { bandLevel, num, profile } from "../lib/profile";
   import type { Graded, Input, Norms, OpenedDefinition, QRef, SavedRecord } from "../lib/types";
 
   let { opened, record = null, norms = null, input, graded, notice, fresh = false, draft, savedFile, onsaved, preview = false, onregrade, onback, oneditor, onfeedback }: {
@@ -59,9 +59,6 @@
   const anyMet = $derived(g.rules.some((r) => r.met));
   // Results saved before 0.7.0 have no `invalid`.
   const invalid = $derived(g.invalid ?? []);
-  // Same notation as the engine's copy text: `55`, `3,5`, `3,67`.
-  // Values that round to zero keep their sign; `signDisplay` would fix that but throws on older WebKitGTK.
-  const num = (v: number) => v.toLocaleString("de-DE", { maximumFractionDigits: 2, useGrouping: false }).replace(/^-0$/, "0");
   const tables = $derived(opened ? (opened.definition.norms ?? null) : norms);
   // An invalid result gets no profile: plotted norm values would read as a finding.
   const prof = $derived(invalid.length ? null : profile(g, tables));

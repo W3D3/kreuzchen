@@ -1,5 +1,10 @@
 import type { Grading, NormValue, Norms } from "./types";
 
+/** A score in the engine's copy-text notation: `55`, `3,5`, `3,67`.
+ *  Values that round to zero lose their sign; `signDisplay` would do that but throws on older WebKitGTK. */
+export const num = (v: number) =>
+  v.toLocaleString("de-DE", { maximumFractionDigits: 2, useGrouping: false }).replace(/^-0$/, "0");
+
 /** Norm axis from `lo` to `hi` with a tick every `step`; `axis` in `src-tauri/src/report.rs`. */
 export interface Axis { lo: number; hi: number; step: number }
 

@@ -1,6 +1,10 @@
 import { expect, it } from "vitest";
-import { axis, bandLevel, middle, pos, profile } from "./profile";
+import { axis, bandLevel, middle, num, pos, profile } from "./profile";
 import type { Grading, Norms, ResultRow } from "./types";
+
+it("scores read like the copy text, and a value that rounds to zero has no sign", () => {
+  expect([55, 3.5, 3.667, -0.001, -1.5].map(num)).toEqual(["55", "3,5", "3,67", "0", "-1,5"]);
+});
 
 it("axis covers the values with round ends and at most 12 ticks, as in the PDF", () => {
   expect(axis([1, 9])).toEqual({ lo: 1, hi: 9, step: 1 });
