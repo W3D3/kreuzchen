@@ -1,0 +1,202 @@
+//! The results table of the PDF report: one line per scale with its numbers, a cut-off bar and
+//! its „Einordnung“.
+use super::*;
+
+// Table columns: label width, then right edges of raw score, cut-off, norm value; then the
+// cut-off bar and the classification, both starting after the last number column.
+const T_LABEL: f32 = 175.0;
+const T_RAW: f32 = 270.0;
+const T_CUT: f32 = 315.0;
+const T_NORM: f32 = 368.0;
+const T_BAR: f32 = 64.0;
+
+/// `cutoff_wording`: „Einordnung“ reads „auffällig“ or „unauffällig“ for every scale with a cut-off,
+/// as for a valid result of a definition without norms; otherwise it holds the norm band and
+/// „über Cut-off“, see [`class`]. `bars`: whether scores with a cut-off get a bar, as a valid
+/// result does.
+pub(super) fn table(
+    d: &mut Doc,
+    rows: &[&ResultRow],
+    cutoff_wording: bool,
+    typical: Option<&str>,
+    colors: &Colors,
+    bars: bool,
+) {
+    heading(d, "Ergebnisse");
+    let norm_column = rows
+        .iter()
+        .any(|r| matches!(r, ResultRow::Sum { norm: Some(_), .. }));
+    let bars = bars
+        && rows.iter().any(|r| {
+            matches!(
+                r,
+                ResultRow::Sum {
+                    cutoff: Some(_),
+                    ..
+                }
+            )
+        });
+    let bar_x = if norm_column { T_NORM } else { T_CUT } + 14.0;
+    let class_x = if bars { bar_x + T_BAR + 10.0 } else { bar_x };
+    let header = |d: &mut Doc| {
+        let y = d.y + 11.0;
+        let c = d.c();
+        ink(c, MUTED);
+        text(c, M, y, Font::Bold, 8.0, "Skala");
+        right(c, T_RAW, y, Font::Bold, 8.0, "Rohwert");
+        right(c, T_CUT, y, Font::Bold, 8.0, "Cut-off");
+        if norm_column {
+            right(c, T_NORM, y, Font::Bold, 8.0, "Normwert");
+        }
+        text(c, class_x, y, Font::Bold, 8.0, "Einordnung");
+        ink(c, FG);
+        d.y += 16.0;
+        d.line(M, d.y, W - M, d.y, 0.8, FG);
+    };
+    header(d);
+    for (i, row) in rows.iter().enumerate() {
+        let label = match row {
+            ResultRow::Sum { label, .. } | ResultRow::Answer { label, .. } => label,
+        };
+        let label = wrap(label, Font::Regular, 10.0, T_LABEL - 5.0);
+        let answer = match row {
+            ResultRow::Answer { answer, .. } => wrap(
+                answer.as_deref().unwrap_or("–"),
+                Font::Bold,
+                10.0,
+                W - 2.0 * M - T_LABEL,
+            ),
+            ResultRow::Sum { .. } => vec![],
+        };
+        let h = label.len().max(answer.len()).max(1) as f32 * 13.0 + 7.0;
+        if d.y + h > BOTTOM {
+            d.new_page();
+            header(d);
+        } else if i > 0 {
+            d.line(M, d.y, W - M, d.y, 0.4, LINE);
+        }
+        let base = d.y + 13.5;
+        let c = d.c();
+        for (j, l) in label.iter().enumerate() {
+            text(c, M, base + j as f32 * 13.0, Font::Regular, 10.0, l);
+        }
+        for (j, l) in answer.iter().enumerate() {
+            text(c, M + T_LABEL, base + j as f32 * 13.0, Font::Bold, 10.0, l);
+        }
+        if let ResultRow::Sum {
+            value,
+            cutoff,
+            over,
+            norm,
+            ..
+        } = row
+        {
+            right(c, T_RAW, base, Font::Bold, 10.0, &number(*value));
+            right(
+                c,
+                T_CUT,
+                base,
+                Font::Regular,
+                10.0,
+                &cutoff.map_or("–".into(), |c| c.to_string()),
+            );
+            if norm_column {
+                right(
+                    c,
+                    T_NORM,
+                    base,
+                    Font::Regular,
+                    10.0,
+                    &norm
+                        .as_ref()
+                        .map_or("–".into(), |n| format!("{} {}", n.name, n.value)),
+                );
+            }
+            if let (true, Some(cutoff)) = (bars, cutoff) {
+                cutoff_bar(c, bar_x, base - 7.5, meter(*value, *cutoff), *over, colors);
+            }
+            let (font, color) = if *over {
+                (Font::Bold, colors.over)
+            } else {
+                (Font::Regular, FG)
+            };
+            let class = match cutoff_wording {
+                true => cutoff_class(*cutoff, *over).into(),
+                false => class(norm.as_ref(), *over, typical),
+            };
+            ink(c, color);
+            text(
+                c,
+                class_x,
+                base,
+                font,
+                10.0,
+                &fit(&class, font, 10.0, W - M - class_x),
+            );
+            ink(c, FG);
+        }
+        d.y += h;
+    }
+    d.line(M, d.y, W - M, d.y, 0.8, FG);
+}
+
+/// A score's bar from `x`, `y` (top): the track runs to twice the cut-off, marked at its middle.
+/// Over the cut-off the bar takes the „auffällig“ colour, which is also darker in grayscale.
+fn cutoff_bar(c: &mut Content, x: f32, y: f32, share: f32, over: bool, colors: &Colors) {
+    const BAR_H: f32 = 7.0;
+    c.save_state().set_parameters(Name(b"Shade"));
+    ink(c, colors.bar);
+    c.rect(x, H - y - BAR_H, T_BAR, BAR_H).fill_nonzero();
+    c.restore_state();
+    ink(c, if over { colors.over } else { colors.bar });
+    c.rect(x, H - y - BAR_H, T_BAR * share, BAR_H)
+        .fill_nonzero();
+    line(
+        c,
+        x + T_BAR / 2.0,
+        y - 2.5,
+        x + T_BAR / 2.0,
+        y + BAR_H + 2.5,
+        1.2,
+        FG,
+    );
+    ink(c, FG);
+}
+
+/// Share of the bar for `value` with the cut-off at the middle; `meter` in `src/lib/meter.ts`.
+/// A cut-off of 0 or less cannot be scaled, so only the side shows.
+fn meter(value: f64, cutoff: i64) -> f32 {
+    let cutoff = cutoff as f64;
+    if cutoff <= 0.0 {
+        return match value.partial_cmp(&cutoff) {
+            Some(std::cmp::Ordering::Greater) => 1.0,
+            Some(std::cmp::Ordering::Equal) => 0.5,
+            _ => 0.0,
+        };
+    }
+    (value / (cutoff * 2.0)).clamp(0.0, 1.0) as f32
+}
+
+/// The „Einordnung“ of a scale without norms: only scales with a cut-off have one.
+fn cutoff_class(cutoff: Option<i64>, over: bool) -> &'static str {
+    match (cutoff, over) {
+        (None, _) => "",
+        (Some(_), true) => "auffällig",
+        (Some(_), false) => "unauffällig",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bar_puts_the_cutoff_at_the_middle() {
+        assert_eq!(meter(5.0, 10), 0.25);
+        assert_eq!(meter(10.0, 10), 0.5);
+        assert_eq!(meter(30.0, 10), 1.0);
+        assert_eq!(meter(-2.0, 10), 0.0);
+        assert_eq!(meter(1.0, 0), 1.0);
+        assert_eq!(meter(0.0, 0), 0.5);
+    }
+}
