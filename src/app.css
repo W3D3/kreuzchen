@@ -5,7 +5,7 @@
   color-scheme: light dark; /* native controls (selects, spinners) follow the theme */
   --bg: #eef1f2; --surface: #ffffff; --fg: #1d2a2f; --muted: #5f6f75;
   --line: #d3dbde; --accent: #1f6f78; --accent-fg: #ffffff;
-  --accent-soft: #dcefef; --over: #b4531a; --over-soft: #fbe9dc;
+  --accent-soft: #dcefef; --over: #9a3d0c; --over-soft: #fbe9dc;
   --font: "Atkinson Hyperlegible", system-ui, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, monospace;
 }
@@ -16,14 +16,14 @@
     color-scheme: dark;
     --bg: #12191c; --surface: #1b2428; --fg: #e4ecee; --muted: #93a4aa;
     --line: #2d3a3f; --accent: #5cbcc6; --accent-fg: #0c1a1d;
-    --accent-soft: #1f3a3e; --over: #f0975c; --over-soft: #3a2a1e;
+    --accent-soft: #1f3a3e; --over: #ffb071; --over-soft: #3a2a1e;
   }
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
   --bg: #12191c; --surface: #1b2428; --fg: #e4ecee; --muted: #93a4aa;
   --line: #2d3a3f; --accent: #5cbcc6; --accent-fg: #0c1a1d;
-  --accent-soft: #1f3a3e; --over: #f0975c; --over-soft: #3a2a1e;
+  --accent-soft: #1f3a3e; --over: #ffb071; --over-soft: #3a2a1e;
 }
 :root[data-theme="light"] { color-scheme: light; }
 
@@ -48,30 +48,35 @@ body:not(.tech) .tech { display: none }
   &:where([data-theme="dark"] *) { @slot; }
 }
 
-/* Destructive red is kept apart from --over (orange = "über Cut-off").
-   Norm bands: four calm hues (sage, sand, apricot, mauve), each a soft fill with a dark ink. */
+/* Destructive red is kept apart from --over (dark orange = "über Cut-off").
+   Results are drawn in one orange family: a pale track, a mid-orange bar, --over for a score over
+   its cut-off (darkest in light, brightest in dark, so it also stands out in grayscale), --viz-mid
+   for the mean ± 1 SD range. Norm bands run light to dark with severity, each a fill with its ink. */
 :root {
   --danger: #b42318;
-  --band-0: #e2efe6; --band-0-fg: #2d5b41;
-  --band-1: #f3eccf; --band-1-fg: #665511;
-  --band-2: #f6e0cf; --band-2-fg: #82431a;
-  --band-3: #eedfea; --band-3-fg: #6e2f5c;
+  --viz-track: #f8ebdf; --viz-mid: #f9d9bb; --viz-bar: #c96f1f; --viz-dot: #8f3f0c; --viz-ink: #5a2606;
+  --band-0: #fdf1e6; --band-0-fg: #6b3410;
+  --band-1: #f9d9bb; --band-1-fg: #5a2606;
+  --band-2: #f3b47c; --band-2-fg: #4a1f04;
+  --band-3: #8f3f0c; --band-3-fg: #ffffff;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --danger: #f2877e;
-    --band-0: #20352a; --band-0-fg: #a9d7b9;
-    --band-1: #353019; --band-1-fg: #e3d38f;
-    --band-2: #3c2a1d; --band-2-fg: #f1b98f;
-    --band-3: #382637; --band-3-fg: #e2b2d6;
+    --viz-track: #33261c; --viz-mid: #4a3220; --viz-bar: #b8682a; --viz-dot: #f4a261; --viz-ink: #fbd3ae;
+    --band-0: #2e2218; --band-0-fg: #f3c9a4;
+    --band-1: #4a3220; --band-1-fg: #fbd3ae;
+    --band-2: #8a4f22; --band-2-fg: #fff1e4;
+    --band-3: #ffb071; --band-3-fg: #2a1405;
   }
 }
 :root[data-theme="dark"] {
   --danger: #f2877e;
-  --band-0: #20352a; --band-0-fg: #a9d7b9;
-  --band-1: #353019; --band-1-fg: #e3d38f;
-  --band-2: #3c2a1d; --band-2-fg: #f1b98f;
-  --band-3: #382637; --band-3-fg: #e2b2d6;
+  --viz-track: #33261c; --viz-mid: #4a3220; --viz-bar: #b8682a; --viz-dot: #f4a261; --viz-ink: #fbd3ae;
+  --band-0: #2e2218; --band-0-fg: #f3c9a4;
+  --band-1: #4a3220; --band-1-fg: #fbd3ae;
+  --band-2: #8a4f22; --band-2-fg: #fff1e4;
+  --band-3: #ffb071; --band-3-fg: #2a1405;
 }
 
 /* shadcn names mapped onto the app's tokens above. Never redefine --accent here: the app uses it for teal. */
@@ -101,6 +106,10 @@ body:not(.tech) .tech { display: none }
   --color-destructive: var(--danger);
   --color-over: var(--over);
   --color-over-soft: var(--over-soft);
+  --color-viz-track: var(--viz-track);
+  --color-viz-mid: var(--viz-mid);
+  --color-viz-bar: var(--viz-bar);
+  --color-viz-ink: var(--viz-ink);
   --color-border: var(--line);
   --color-input: var(--line);
   --color-ring: var(--accent);

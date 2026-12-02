@@ -13,12 +13,17 @@ pub(super) const BOTTOM: f32 = H - 64.0;
 pub(super) const FG: u32 = 0x1d2a2f; // --fg
 pub(super) const MUTED: u32 = 0x5f6f75; // --muted
 pub(super) const LINE: u32 = 0xd3dbde; // --line
-pub(super) const ACCENT: u32 = 0x1f6f78; // --accent
-pub(super) const ROW: u32 = 0xebeff0; // --color-muted: --line at 45 % on --surface
 pub(super) const DANGER: u32 = 0xb42318; // --danger
-pub(super) const OVER: u32 = 0xb4531a; // --over
+pub(super) const OVER: u32 = 0x9a3d0c; // --over
+
+// Result palette: the orange family of the `--viz-*` tokens, tuned for print.
+pub(super) const MID: u32 = 0xb85a14; // typical range, its labels, the band borders and the mean line
+pub(super) const DOT: u32 = 0x8f3f0c; // profile markers, dark enough for grayscale
+pub(super) const TRACE: u32 = 0xd9822b; // line joining the markers
+pub(super) const BAR: u32 = 0xc96f1f; // --viz-bar
+pub(super) const ROW: u32 = 0xfbf1e8; // warm stripe behind every other profile row
 pub(super) const WHITE: u32 = 0xffffff; // --surface
-/// Fill opacity of the shaded middle range, as graphics state `Shade`.
+/// Fill opacity of the shaded typical range and the bar tracks, as graphics state `Shade`.
 pub(super) const SHADE_ALPHA: f32 = 0.16;
 
 pub(super) struct Doc {
@@ -192,15 +197,14 @@ pub(super) fn page() -> Content {
     c
 }
 
-/// Circle around (`x`, `y`) in PDF coordinates, filled and outlined, from four Bézier arcs.
-pub(super) fn dot(c: &mut Content, x: f32, y: f32, r: f32) {
+/// Circle path around (`x`, `y`) in PDF coordinates from four Bézier arcs, for the caller to paint.
+pub(super) fn circle(c: &mut Content, x: f32, y: f32, r: f32) -> &mut Content {
     let k = 0.5523 * r;
     c.move_to(x + r, y)
         .cubic_to(x + r, y + k, x + k, y + r, x, y + r)
         .cubic_to(x - k, y + r, x - r, y + k, x - r, y)
         .cubic_to(x - r, y - k, x - k, y - r, x, y - r)
         .cubic_to(x + k, y - r, x + r, y - k, x + r, y)
-        .fill_nonzero_and_stroke();
 }
 
 /// Windows-1252 code points 0x80–0x9F; the rest of WinAnsi is Latin-1.

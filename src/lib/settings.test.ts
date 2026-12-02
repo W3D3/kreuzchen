@@ -29,10 +29,11 @@ it("pdf colour defaults match the report's in Rust", () => {
   const hex = (name: string) => constant(name)?.replace("0x", "#");
   // `Colors::default()` in report.rs takes these constants.
   expect(DEFAULT_PDF_COLORS).toEqual({
-    accent: hex("ACCENT"),
-    dot: hex("DANGER"),
-    line: hex("MUTED"),
+    accent: hex("MID"),
+    dot: hex("DOT"),
+    line: hex("TRACE"),
     over: hex("OVER"),
+    bar: hex("BAR"),
     row: hex("ROW"),
   });
   expect(SHADE_ALPHA).toBe(Number(constant("SHADE_ALPHA")));

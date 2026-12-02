@@ -30,10 +30,11 @@
 
   let colors = $state<PdfColors>(pdfColors.load());
   const colorChoices: [keyof PdfColors, string][] = [
-    ["accent", "Mittlerer Bereich (±1 SD)"],
+    ["accent", "Typischer Bereich (Normbereich bzw. ±1 SD)"],
     ["dot", "Profilpunkte"],
     ["line", "Profillinie"],
     ["over", "Hervorhebung auffällig"],
+    ["bar", "Balken bis zum Cut-off"],
     ["row", "Zeilenhintergrund"],
   ];
   const isDefault = $derived(colorChoices.every(([key]) => colors[key] === DEFAULT_PDF_COLORS[key]));
@@ -52,7 +53,7 @@
 
 {#snippet preview(gray: boolean)}
   <figure class="flex flex-col gap-1">
-    <svg viewBox="0 0 320 72" class="w-80 max-w-full rounded-sm border bg-white {gray ? 'grayscale' : ''}" role="img"
+    <svg viewBox="0 0 320 100" class="w-80 max-w-full rounded-sm border bg-white {gray ? 'grayscale' : ''}" role="img"
       aria-label={gray ? "Vorschau in Graustufen" : "Vorschau in Farbe"}>
       <rect x="0" y="24" width="320" height="24" fill={colors.row} />
       <rect x="180" y="0" width="60" height="72" fill={colors.accent} fill-opacity={SHADE_ALPHA} />
@@ -64,6 +65,12 @@
       <text x="70" y="40" font-size="9" font-weight="bold" fill={colors.over}>auffällig</text>
       <polyline points={points.map((p) => p.join(",")).join(" ")} fill="none" stroke={colors.line} stroke-width="1.4" />
       {#each points as [x, y] (y)}<circle cx={x} cy={y} r="4.4" fill={colors.dot} stroke="#ffffff" stroke-width="1" />{/each}
+      <!-- Two cut-off bars below the profile: one under its cut-off, one over it. -->
+      {#each [{ x: 8, share: 0.3, fill: colors.bar }, { x: 170, share: 0.75, fill: colors.over }] as b (b.x)}
+        <rect x={b.x} y="82" width="120" height="9" fill={colors.bar} fill-opacity={SHADE_ALPHA} />
+        <rect x={b.x} y="82" width={120 * b.share} height="9" fill={b.fill} />
+        <line x1={b.x + 60} y1="78" x2={b.x + 60} y2="95" stroke="#1d2a2f" stroke-width="1.5" />
+      {/each}
     </svg>
     <figcaption class="text-[13px] text-muted-foreground">{gray ? "Graustufen" : "Farbe"}</figcaption>
   </figure>

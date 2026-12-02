@@ -28,11 +28,12 @@ const PDF_COLORS = "kreuzchen.pdfColors";
 
 /** The PDF's own colours, `Colors::default()` in `src-tauri/src/report.rs`. */
 export const DEFAULT_PDF_COLORS: PdfColors = {
-  accent: "#1f6f78",
-  dot: "#b42318",
-  line: "#5f6f75",
-  over: "#b4531a",
-  row: "#ebeff0",
+  accent: "#b85a14",
+  dot: "#8f3f0c",
+  line: "#d9822b",
+  over: "#9a3d0c",
+  bar: "#c96f1f",
+  row: "#fbf1e8",
 };
 
 /** Stored colours, each `#rrggbb` or its default. */
@@ -47,7 +48,7 @@ export function parsePdfColors(raw: string | null): PdfColors {
     const v = stored[key];
     return typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : DEFAULT_PDF_COLORS[key];
   };
-  return { accent: pick("accent"), dot: pick("dot"), line: pick("line"), over: pick("over"), row: pick("row") };
+  return { accent: pick("accent"), dot: pick("dot"), line: pick("line"), over: pick("over"), bar: pick("bar"), row: pick("row") };
 }
 
 /** The PDF colours in localStorage; saving `null` goes back to the defaults. */
@@ -69,7 +70,7 @@ export const pdfColors = {
   },
 };
 
-/** Fill opacity of the middle range, `SHADE_ALPHA` in `src-tauri/src/report/typeset.rs`. */
+/** Fill opacity of the typical range and bar tracks, `SHADE_ALPHA` in `src-tauri/src/report/typeset.rs`. */
 export const SHADE_ALPHA = 0.16;
 
 const channels = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);

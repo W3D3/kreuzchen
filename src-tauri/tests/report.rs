@@ -50,6 +50,10 @@ fn stanine(name: &str, n: usize) -> String {
 /// Like the SRS-2: five scales of eight items, a total with severity bands and a `≥` rule.
 /// Item 40 stays unanswered.
 fn srs(name: &str) -> String {
+    srs_with(name, serde_json::Value::Null)
+}
+
+fn srs_with(name: &str, colors: serde_json::Value) -> String {
     let scales = [
         ("A", "Soziale Wahrnehmung", 4),
         ("B", "Soziale Kognition", 12),
@@ -92,12 +96,17 @@ fn srs(name: &str) -> String {
         .map(|r| format!("{}: {}", 5 * r, 38 + 2 * r))
         .collect();
     yaml += &format!("    gesamt: {{ {} }}\n", t.join(", "));
-    render(name, &yaml, answers)
+    render_with(name, &yaml, answers, colors)
 }
 
 /// Like the MBAS: cut-offs, no norms. Two scales reach their cut-off exactly, one stays under it,
 /// one has none.
 fn cutoffs(name: &str, compare: &str) -> String {
+    let (yaml, answers) = cutoffs_yaml(compare);
+    render(name, &yaml, answers)
+}
+
+fn cutoffs_yaml(compare: &str) -> (String, Vec<(String, usize)>) {
     let scales = [
         ("A", "Unzufriedenheit mit der Figur", Some(4), 4),
         ("B", "Unzufriedenheit mit dem Gewicht", Some(6), 6),
@@ -125,7 +134,15 @@ fn cutoffs(name: &str, compare: &str) -> String {
         }
     }
     yaml += "result: [A, B, C, D]\n";
-    render(name, &yaml, answers)
+    (yaml, answers)
+}
+
+/// The line after each `rg` fill of `color` (`"1 0 0"`), i.e. what is painted in it.
+fn filled_with<'a>(pdf: &'a str, color: &str) -> Vec<&'a str> {
+    pdf.split(&format!("{color} rg\n"))
+        .skip(1)
+        .filter_map(|rest| rest.lines().next())
+        .collect()
 }
 
 fn render(name: &str, yaml: &str, answers: Vec<(String, usize)>) -> String {
@@ -333,7 +350,7 @@ fn chosen_colours_reach_the_pdf_and_bad_ones_fall_back() {
         "farben",
         &yaml,
         answers(),
-        serde_json::json!({ "accent": "#00FF00", "dot": "#ff00ff", "line": "#0000ff", "row": "#ffff00", "over": 7 }),
+        serde_json::json!({ "accent": "#00FF00", "dot": "#ff00ff", "line": "#0000ff", "row": "#ffff00", "over": 7, "bar": "#00ffff" }),
     );
     for rgb in ["0 1 0 rg", "1 0 1 rg", "0 0 1 RG", "1 1 0 rg"] {
         assert!(custom.contains(rgb), "{rgb}");
@@ -347,4 +364,64 @@ fn chosen_colours_reach_the_pdf_and_bad_ones_fall_back() {
         serde_json::json!({ "accent": "lime", "dot": "#ff00f", "line": "#0000fg", "row": null }),
     );
     assert_eq!(bad, default);
+}
+
+#[test]
+fn profile_names_the_bands_and_rings_scores_over_their_cutoff() {
+    let pdf = srs_with("srs_farben", serde_json::json!({ "over": "#ff0000" }));
+    // Band names above the axis, besides the degrees in the „Einordnung“ column.
+    for band in ["(mild) Tj", "(moderat) Tj", "(schwer) Tj"] {
+        assert!(pdf.contains(band), "{band}");
+    }
+    assert!(shows(&pdf, "unauffällig"));
+    // The total is over its cut-off: one ring, stroked in the „auffällig“ colour.
+    assert_eq!(pdf.matches("1 0 0 RG").count(), 1);
+}
+
+#[test]
+fn cutoff_scores_get_a_bar_and_over_ones_take_the_auffaellig_colour() {
+    let (yaml, answers) = cutoffs_yaml(">=");
+    let colors = serde_json::json!({ "bar": "#00ff00", "over": "#ff0000" });
+    let pdf = render_with("koerperbild_balken", &yaml, answers, colors);
+    // Three scales with a cut-off: a shaded track and a bar each, 7 pt high.
+    let green = filled_with(&pdf, "0 1 0");
+    assert_eq!(green.iter().filter(|l| l.ends_with(" 7 re")).count(), 4);
+    // Two of them reach their cut-off: bars in the „auffällig“ colour, half the track long.
+    let red_bars: Vec<_> = filled_with(&pdf, "1 0 0")
+        .into_iter()
+        .filter(|l| l.ends_with(" 7 re"))
+        .collect();
+    assert_eq!(red_bars.len(), 2, "{red_bars:?}");
+    assert!(red_bars.iter().all(|l| l.contains(" 32 7 re")));
+}
+
+#[test]
+fn count_score_with_a_cutoff_gets_a_bar_too() {
+    let (yaml, answers) = cutoffs_yaml(">=");
+    let yaml = yaml
+        .replacen(
+            "sections:",
+            "derived:\n  - { id: anzahl, label: Auffällige Bereiche, value: \"count(A.over, B.over, C.over)\", cutoff: 2 }\nsections:",
+            1,
+        )
+        .replacen("result: [A, B, C, D]", "result: [anzahl, A, B, C, D]", 1)
+        .replacen("schema: 1\n", "schema: 1\nmin_app: \"0.6.0\"\n", 1);
+    let colors = serde_json::json!({ "over": "#ff0000" });
+    // In the default colours for a look, then in telltale ones.
+    render("anzahl", &yaml, answers.clone());
+    let pdf = render_with("anzahl_farben", &yaml, answers, colors);
+    assert!(shows(&pdf, "Auffällige Bereiche"));
+    // Two of three areas at their cut-off reach the count's cut-off of 2: a third red bar.
+    let red_bars = filled_with(&pdf, "1 0 0");
+    assert_eq!(red_bars.iter().filter(|l| l.ends_with(" 7 re")).count(), 3);
+}
+
+#[test]
+fn invalid_result_gets_no_bars() {
+    let pdf = validity(
+        "ungueltig_balken",
+        &[("1", 3), ("3", 2), ("4", 1), ("5", 1), ("6", 0)],
+    );
+    assert!(pdf.contains("(NICHT AUSWERTBAR)"));
+    assert!(!pdf.contains(" 7 re"));
 }
