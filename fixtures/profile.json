@@ -1,0 +1,265 @@
+[
+ {
+  "name": "bands: the mean's band is shaded, scales without a table stay out",
+  "grading": {
+   "fields": [],
+   "rows": [
+    {
+     "kind": "sum",
+     "id": "A",
+     "label": "Skala A",
+     "value": 12,
+     "cutoff": 60,
+     "over": true,
+     "norm": {
+      "name": "T",
+      "value": 62,
+      "band": "mild"
+     }
+    },
+    {
+     "kind": "sum",
+     "id": "B",
+     "label": "Skala B",
+     "value": 0,
+     "cutoff": null,
+     "over": false,
+     "norm": null
+    },
+    {
+     "kind": "sum",
+     "id": "C",
+     "label": "Skala C",
+     "value": 3,
+     "cutoff": null,
+     "over": false,
+     "norm": null
+    }
+   ],
+   "rules": [],
+   "caveats": [],
+   "invalid": [],
+   "verdict": null,
+   "missing": 0,
+   "missing_items": []
+  },
+  "norms": {
+   "name": "T",
+   "bands": [
+    {
+     "from": 0,
+     "label": "unauffällig"
+    },
+    {
+     "from": 60,
+     "label": "mild"
+    },
+    {
+     "from": 66,
+     "label": "moderat"
+    },
+    {
+     "from": 76,
+     "label": "schwer"
+    }
+   ],
+   "tables": {
+    "A": {
+     "0": 38,
+     "24": 86
+    },
+    "B": {
+     "0": 38,
+     "24": 86
+    }
+   }
+  },
+  "expect": {
+   "rows": [
+    "A",
+    "B"
+   ],
+   "axis": [
+    35,
+    90,
+    5
+   ],
+   "shade": [
+    35,
+    59
+   ],
+   "bands": [
+    [
+     35,
+     59,
+     "unauffällig"
+    ],
+    [
+     60,
+     65,
+     "mild"
+    ],
+    [
+     66,
+     75,
+     "moderat"
+    ],
+    [
+     76,
+     90,
+     "schwer"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "no tables: rows with a norm value, mean ± 1 SD shaded and on the axis",
+  "grading": {
+   "fields": [],
+   "rows": [
+    {
+     "kind": "sum",
+     "id": "A",
+     "label": "Skala A",
+     "value": 2,
+     "cutoff": null,
+     "over": false,
+     "norm": {
+      "name": "T",
+      "value": 55,
+      "band": null
+     }
+    },
+    {
+     "kind": "sum",
+     "id": "B",
+     "label": "Skala B",
+     "value": 1,
+     "cutoff": null,
+     "over": false,
+     "norm": {
+      "name": "T",
+      "value": 45,
+      "band": null
+     }
+    },
+    {
+     "kind": "sum",
+     "id": "C",
+     "label": "Skala C",
+     "value": 1,
+     "cutoff": null,
+     "over": false,
+     "norm": null
+    }
+   ],
+   "rules": [],
+   "caveats": [],
+   "invalid": [],
+   "verdict": null,
+   "missing": 0,
+   "missing_items": []
+  },
+  "norms": null,
+  "expect": {
+   "rows": [
+    "A",
+    "B"
+   ],
+   "axis": [
+    40,
+    60,
+    2
+   ],
+   "shade": [
+    40,
+    60
+   ],
+   "bands": []
+  }
+ },
+ {
+  "name": "stanine tables without bands",
+  "grading": {
+   "fields": [],
+   "rows": [
+    {
+     "kind": "sum",
+     "id": "A",
+     "label": "Skala A",
+     "value": 3,
+     "cutoff": null,
+     "over": false,
+     "norm": {
+      "name": "Stanine",
+      "value": 4,
+      "band": null
+     }
+    },
+    {
+     "kind": "sum",
+     "id": "B",
+     "label": "Skala B",
+     "value": 8,
+     "cutoff": null,
+     "over": false,
+     "norm": {
+      "name": "Stanine",
+      "value": 9,
+      "band": null
+     }
+    }
+   ],
+   "rules": [],
+   "caveats": [],
+   "invalid": [],
+   "verdict": null,
+   "missing": 0,
+   "missing_items": []
+  },
+  "norms": {
+   "name": "Stanine",
+   "bands": [],
+   "tables": {
+    "A": {
+     "0": 1,
+     "1": 2,
+     "2": 3,
+     "3": 4,
+     "4": 5,
+     "5": 6,
+     "6": 7,
+     "7": 8,
+     "8": 9
+    },
+    "B": {
+     "0": 1,
+     "1": 2,
+     "2": 3,
+     "3": 4,
+     "4": 5,
+     "5": 6,
+     "6": 7,
+     "7": 8,
+     "8": 9
+    }
+   }
+  },
+  "expect": {
+   "rows": [
+    "A",
+    "B"
+   ],
+   "axis": [
+    1,
+    9,
+    1
+   ],
+   "shade": [
+    3,
+    7
+   ],
+   "bands": []
+  }
+ }
+]

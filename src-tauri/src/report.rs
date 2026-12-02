@@ -105,20 +105,17 @@ pub fn pdf(r: &Report) -> Vec<u8> {
         p.draw(&mut d);
     }
     if !rest.is_empty() {
-        // An invalid result gets neither word: „unauffällig“ would be a finding too.
-        let cutoff_wording = g.invalid.is_empty()
-            && r.norms.is_none()
-            && !g
-                .rows
+        let normed = r.norms.is_some()
+            || g.rows
                 .iter()
                 .any(|row| matches!(row, ResultRow::Sum { norm: Some(_), .. }));
         table(
             &mut d,
             &rest,
-            cutoff_wording,
+            g.invalid.is_empty(),
+            normed,
             typical(r.norms.as_ref()),
             &r.colors,
-            g.invalid.is_empty(),
         );
     }
 
@@ -837,6 +834,29 @@ mod tests {
         );
         // Without the bands, the mean's band is unknown and labels stay as they are.
         assert_eq!(class(Some(&t("mild")), false, None), "mild");
+    }
+
+    /// `fixtures/profile.json` is shared with `src/lib/profile.test.ts`, so the screen's profile
+    /// and the PDF's pick the same scales, axis, shade and bands.
+    #[test]
+    fn profile_matches_the_shared_fixture() {
+        let cases: Vec<Value> =
+            serde_json::from_str(include_str!("../../fixtures/profile.json")).unwrap();
+        for case in cases {
+            let name = &case["name"];
+            let r: Report = serde_json::from_value(serde_json::json!({
+                "title": "", "date": "", "grading": case["grading"], "norms": case["norms"],
+            }))
+            .unwrap();
+            let p = Profile::new(&r).unwrap();
+            let got = serde_json::json!({
+                "rows": p.rows.iter().map(|m| m.id).collect::<Vec<_>>(),
+                "axis": [p.axis.lo, p.axis.hi, p.axis.step],
+                "shade": p.shade.map(|(lo, hi)| [lo, hi]),
+                "bands": p.bands,
+            });
+            assert_eq!(got, case["expect"], "{name}");
+        }
     }
 
     #[test]

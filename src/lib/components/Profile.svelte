@@ -41,7 +41,7 @@
       <div class="relative min-w-0 flex-1">
         <div class="relative h-16 border-b text-muted-foreground">
           {#each p.bands as b (b.lo)}
-            <span class="absolute top-0 truncate px-0.5 text-center text-[12px] {b === p.shade ? '' : 'font-bold text-viz-ink'}"
+            <span class="absolute top-0 truncate px-0.5 text-center text-[12px] {b.label === p.shade?.label ? '' : 'font-bold text-viz-ink'}"
               style:left="{left(b.lo)}%" style:width="{span(b.lo, b.hi)}%" title={b.label}>{b.label}</span>
           {/each}
           {#if p.middle}

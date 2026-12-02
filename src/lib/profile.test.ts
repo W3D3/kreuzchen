@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { axis, bandLevel, middle, num, pos, profile } from "./profile";
+import cases from "../../fixtures/profile.json";
 import type { Grading, Norms, ResultRow } from "./types";
 
 it("scores read like the copy text, and a value that rounds to zero has no sign", () => {
@@ -35,28 +36,20 @@ const srs: Norms = {
   tables: { A: { 0: 38, 24: 86 }, B: { 0: 38, 24: 86 } },
 };
 
-it("profile takes the scales with a norm table and shades the band that holds the mean", () => {
-  const p = profile(grading([sum("A", 12, 62, "mild", true), sum("B", 0, null), sum("C", 3, null)]), srs)!;
-  expect(p.rows.map((r) => r.id)).toEqual(["A", "B"]);
-  expect(profile(grading([{ ...sum("A", 12, 62), cutoff: 60 } as ResultRow]), srs)!.rows[0].cutoff).toBe(60);
-  expect(p.axis).toEqual({ lo: 35, hi: 90, step: 5 });
-  // Bands are clipped to the axis; the typical one is shaded instead of mean ± 1 SD.
-  expect(p.bands).toEqual([
-    { lo: 35, hi: 59, label: "unauffällig" },
-    { lo: 60, hi: 65, label: "mild" },
-    { lo: 66, hi: 75, label: "moderat" },
-    { lo: 76, hi: 90, label: "schwer" },
-  ]);
-  expect(p.shade).toBe(p.bands[0]);
-  expect(p.middle).toEqual([40, 50, 60]);
+// Shared with `profile_matches_the_shared_fixture` in report.rs: the screen and the PDF agree.
+it.each(cases)("profile matches the PDF's: $name", (c) => {
+  const p = profile(c.grading as Grading, c.norms as Norms | null)!;
+  expect({
+    rows: p.rows.map((r) => r.id),
+    axis: [p.axis.lo, p.axis.hi, p.axis.step],
+    shade: p.shade && [p.shade.lo, p.shade.hi],
+    bands: p.bands.map((b) => [b.lo, b.hi, b.label]),
+  }).toEqual(c.expect);
 });
 
-it("without bands or tables the profile shades mean ± 1 SD and spans the middle range", () => {
-  const p = profile(grading([sum("A", 2, 55), sum("B", 1, 45)]), null)!;
-  expect(p.axis).toEqual({ lo: 40, hi: 60, step: 2 });
-  expect(p.shade).toEqual({ lo: 40, hi: 60, label: "" });
-  expect(p.bands).toEqual([]);
-  expect(profile(grading([sum("A", 2, null)]), null)).toBeNull();
+it("profile rows keep the cut-off for display beside the raw score", () => {
+  const p = profile(grading([{ ...sum("A", 12, 62), cutoff: 60 } as ResultRow, sum("B", 3, 40)]), null)!;
+  expect(p.rows.map((r) => r.cutoff)).toEqual([60, null]);
 });
 
 it("band shades grow with the distance from the mean's band", () => {

@@ -10,23 +10,25 @@ const T_CUT: f32 = 315.0;
 const T_NORM: f32 = 368.0;
 const T_BAR: f32 = 64.0;
 
-/// `cutoff_wording`: „Einordnung“ reads „auffällig“ or „unauffällig“ for every scale with a cut-off,
-/// as for a valid result of a definition without norms; otherwise it holds the norm band and
-/// „über Cut-off“, see [`class`]. `bars`: whether scores with a cut-off get a bar, as a valid
-/// result does.
+/// `valid`: the result is evaluable. Only then do scores with a cut-off get a bar and an
+/// „Einordnung“; an invalid one gets neither, as „unauffällig“ would be a finding too.
+/// `normed`: the definition or the result has norms. Without, „Einordnung“ reads „auffällig“ or
+/// „unauffällig“ for every scale with a cut-off; with, it holds the norm band and „über Cut-off“,
+/// see [`class`].
 pub(super) fn table(
     d: &mut Doc,
     rows: &[&ResultRow],
-    cutoff_wording: bool,
+    valid: bool,
+    normed: bool,
     typical: Option<&str>,
     colors: &Colors,
-    bars: bool,
 ) {
     heading(d, "Ergebnisse");
+    let cutoff_wording = valid && !normed;
     let norm_column = rows
         .iter()
         .any(|r| matches!(r, ResultRow::Sum { norm: Some(_), .. }));
-    let bars = bars
+    let bars = valid
         && rows.iter().any(|r| {
             matches!(
                 r,
