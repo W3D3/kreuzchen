@@ -237,11 +237,12 @@
     {/if}
     <!-- One grid with subgrid rows, so every column sizes to its widest value. -->
     <Card.Content class="grid grid-cols-[minmax(0,1fr)_repeat(4,auto)] gap-x-4">
-      <div class="col-span-full grid grid-cols-subgrid items-center border-b py-2 text-[13px] font-bold text-muted-foreground">
+      <div class="col-span-full grid grid-cols-subgrid items-center border-b px-2 py-2 text-[13px] font-bold text-muted-foreground">
         <span>Skala</span><span class="text-right">Rohwert</span><span>Cut-off</span><span class="text-right">Normwert</span><span>Einordnung</span>
       </div>
-      {#each rest as r (r.id)}
-        <div class="col-span-full grid min-h-14 grid-cols-subgrid items-center border-b py-2.5 last:border-b-0">
+      <!-- Every other row striped, as in the profile and the PDF. -->
+      {#each rest as r, i (r.id)}
+        <div class="col-span-full grid min-h-14 grid-cols-subgrid items-center px-2 py-2.5" style:background={i % 2 ? "var(--viz-row)" : null}>
           <span class="text-[17px]">{r.label}</span>
           {#if r.kind === "sum"}
             <span class="text-right font-mono text-[17px] whitespace-nowrap tabular-nums">

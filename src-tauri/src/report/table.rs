@@ -56,35 +56,49 @@ pub(super) fn table(
         d.line(M, d.y, W - M, d.y, 0.8, FG);
     };
     header(d);
-    for (i, row) in rows.iter().enumerate() {
+    // Rows as in the profile: at least `P_ROW` high, content centred, every other row striped.
+    let mut stripe = false;
+    for row in rows {
         let label = match row {
             ResultRow::Sum { label, .. } | ResultRow::Answer { label, .. } => label,
         };
-        let label = wrap(label, Font::Regular, 10.0, T_LABEL - 5.0);
+        let label = wrap(label, Font::Regular, 9.0, T_LABEL - 5.0);
         let answer = match row {
             ResultRow::Answer { answer, .. } => wrap(
                 answer.as_deref().unwrap_or("–"),
                 Font::Bold,
-                10.0,
+                9.0,
                 W - 2.0 * M - T_LABEL,
             ),
             ResultRow::Sum { .. } => vec![],
         };
-        let h = label.len().max(answer.len()).max(1) as f32 * 13.0 + 7.0;
+        let h = P_ROW.max(label.len().max(answer.len()) as f32 * P_LEADING + 9.0);
         if d.y + h > BOTTOM {
+            d.line(M, d.y, W - M, d.y, 0.8, FG);
             d.new_page();
             header(d);
-        } else if i > 0 {
-            d.line(M, d.y, W - M, d.y, 0.4, LINE);
+            stripe = false;
         }
-        let base = d.y + 13.5;
+        let top = d.y;
         let c = d.c();
+        if stripe {
+            ink(c, colors.row);
+            c.rect(M, H - top - h, W - 2.0 * M, h).fill_nonzero();
+            ink(c, FG);
+        }
+        stripe = !stripe;
+        let mid = top + h / 2.0;
+        let first =
+            |lines: usize, size: f32| mid - lines as f32 * P_LEADING / 2.0 + size * 0.8 + 0.5;
         for (j, l) in label.iter().enumerate() {
-            text(c, M, base + j as f32 * 13.0, Font::Regular, 10.0, l);
+            let y = first(label.len(), 9.0) + j as f32 * P_LEADING;
+            text(c, M, y, Font::Regular, 9.0, l);
         }
         for (j, l) in answer.iter().enumerate() {
-            text(c, M + T_LABEL, base + j as f32 * 13.0, Font::Bold, 10.0, l);
+            let y = first(answer.len(), 9.0) + j as f32 * P_LEADING;
+            text(c, M + T_LABEL, y, Font::Bold, 9.0, l);
         }
+        let base = first(1, 10.0);
         if let ResultRow::Sum {
             value,
             cutoff,
@@ -115,7 +129,7 @@ pub(super) fn table(
                 );
             }
             if let (true, Some(cutoff)) = (bars, cutoff) {
-                cutoff_bar(c, bar_x, base - 7.5, meter(*value, *cutoff), *over, colors);
+                cutoff_bar(c, bar_x, mid - 3.5, meter(*value, *cutoff), *over, colors);
             }
             let (font, color) = if *over {
                 (Font::Bold, colors.over)

@@ -427,3 +427,17 @@ fn invalid_result_gets_no_bars() {
     assert!(pdf.contains("(NICHT AUSWERTBAR)"));
     assert!(!pdf.contains(" 7 re"));
 }
+
+#[test]
+fn results_table_stripes_every_other_row_like_the_profile() {
+    let (yaml, answers) = cutoffs_yaml(">=");
+    let colors = serde_json::json!({ "row": "#ffff00" });
+    let pdf = render_with("koerperbild_streifen", &yaml, answers, colors);
+    // Four scales: the second and the fourth row get the row colour, full width.
+    let stripes: Vec<_> = filled_with(&pdf, "1 1 0")
+        .into_iter()
+        .filter(|l| l.ends_with(" re"))
+        .collect();
+    assert_eq!(stripes.len(), 2, "{stripes:?}");
+    assert!(stripes.iter().all(|l| l.contains(" 495 ")), "{stripes:?}");
+}

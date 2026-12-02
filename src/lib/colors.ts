@@ -35,6 +35,9 @@ export function readable(c: string, backgrounds: string[], min: number): string 
 /** Card surfaces the results are drawn on, `--surface` in `src/app.css`. */
 export const SURFACE = { light: "#ffffff", dark: "#1b2428" } as const;
 
+/** Text on the result cards, `--fg` in `src/app.css`. */
+const TEXT = { light: "#1d2a2f", dark: "#e4ecee" } as const;
+
 /** Tint of the shaded typical range and the bar tracks; dark needs more to show at all. */
 const TINT = { light: 0.16, dark: 0.3 } as const;
 
@@ -53,6 +56,10 @@ export function resultPalette(c: PdfColors, theme: "light" | "dark"): Record<str
     "viz-over": over,
     "viz-bar": readable(c.bar, [surface], 3),
     "viz-track": mix(surface, c.bar, TINT[theme]),
+    // Every other table and profile row, as in the PDF; faded until text on it stays ≥ 4.5:1.
+    "viz-row": [1, 0.75, 0.5, 0.25, 0]
+      .map((share) => mix(surface, c.row, theme === "light" ? share : share * 0.08))
+      .find((bg) => contrast(TEXT[theme], bg) >= 4.5)!,
   };
   // Norm bands away from the typical one: ever stronger tints of the „auffällig“ colour.
   [0.14, 0.28, 0.45].forEach((share, i) => {

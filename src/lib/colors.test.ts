@@ -20,10 +20,11 @@ it("the screen takes the picked colours as they are in light mode when they are 
   expect(p["viz-over"]).toBe(DEFAULT_PDF_COLORS.over);
   expect(p["viz-dot"]).toBe(DEFAULT_PDF_COLORS.dot);
   expect(resultPalette(orange, "light")["viz-bar"]).toBe(orange.bar);
+  expect(p["viz-row"]).toBe(DEFAULT_PDF_COLORS.row);
 });
 
 it("every derived colour is readable on its theme's surface, for the defaults and a custom set", () => {
-  for (const colors of [DEFAULT_PDF_COLORS, orange, { ...orange, bar: "#fff2cc", dot: "#202020" }]) {
+  for (const colors of [DEFAULT_PDF_COLORS, orange, { ...orange, bar: "#fff2cc", dot: "#202020", row: "#333333" }]) {
     for (const theme of ["light", "dark"] as const) {
       const p = resultPalette(colors, theme);
       const surface = SURFACE[theme];
@@ -31,6 +32,8 @@ it("every derived colour is readable on its theme's surface, for the defaults an
         expect(contrast(p[key], surface), `${theme} ${key}`).toBeGreaterThanOrEqual(3);
       }
       expect(contrast(p["viz-over"], surface)).toBeGreaterThanOrEqual(4.5);
+      // Text stays readable on the row stripes, even with a dark stripe colour picked.
+      expect(contrast(theme === "light" ? "#1d2a2f" : "#e4ecee", p["viz-row"])).toBeGreaterThanOrEqual(4.5);
       // Markers stay visible on the shaded range, band text on its band.
       expect(contrast(p["viz-dot"], p["viz-mid"])).toBeGreaterThanOrEqual(3);
       for (const i of [1, 2, 3]) expect(contrast(p[`band-${i}-fg`], p[`band-${i}`])).toBeGreaterThanOrEqual(4.5);

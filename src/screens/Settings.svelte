@@ -37,7 +37,7 @@
     ["line", "Profillinie"],
     ["over", "Hervorhebung auffällig"],
     ["bar", "Balken bis zum Cut-off"],
-    ["row", "Zeilenhintergrund (nur PDF)"],
+    ["row", "Zeilenhintergrund"],
   ];
   const isDefault = $derived(colorChoices.every(([key]) => colors[key] === DEFAULT_PDF_COLORS[key]));
   const contrast = $derived(dotContrast(colors));
@@ -60,7 +60,7 @@
     };
     const d = resultPalette(colors, "dark");
     const dark = {
-      bg: SURFACE.dark, fg: "#e4ecee", grid: "#2d3a3f", row: SURFACE.dark, mid: d["viz-mid"], alpha: 1,
+      bg: SURFACE.dark, fg: "#e4ecee", grid: "#2d3a3f", row: d["viz-row"], mid: d["viz-mid"], alpha: 1,
       accent: d["viz-accent"], over: d["viz-over"], line: d["viz-line"], dot: d["viz-dot"], bar: d["viz-bar"], track: d["viz-track"],
     };
     return [
