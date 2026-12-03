@@ -35,7 +35,7 @@
   let autoSave = $state(autoSaveResult.load());
   let legend = $state(resultLegend.load());
   let keys = $state<KeyMode>(keyMode.load());
-  const keyChoices: [KeyMode, string][] = [["definition", "Wie im Fragebogen festgelegt"], ["numbers", "Zahlenreihe 1, 2, 3 …"]];
+  const keyChoices: [KeyMode, string][] = [["definition", "Wie im Fragebogen festgelegt"], ["index", "Index (1, 2, 3 … nach Position der Antwort)"]];
 
   let colors = $state<ResultColors>(resultColors.load());
   const colorChoices: [keyof ResultColors, string][] = [
@@ -127,8 +127,9 @@
         {/each}
       </RadioGroup.Root>
       <p id="keys-hint" class="text-muted-foreground">
-        {#if keys === "numbers"}
-          Die erste Antwort liegt auf 1, die zweite auf 2 usw., die zehnte auf 0 – auch auf dem Ziffernblock. Die im
+        {#if keys === "index"}
+          Die Taste ist die Position der Antwort, nicht ihr Punktwert: Die erste Antwort liegt auf 1, die zweite auf 2
+          usw., die zehnte auf 0 – auch auf dem Ziffernblock. Das gilt auch für Antwortsätze aus Zahlen. Die im
           Fragebogen festgelegten Tasten (z. B. j/n) gelten dann nicht. Antworten ab der elften haben keine Taste und
           bleiben anklickbar.
         {:else}

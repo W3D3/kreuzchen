@@ -93,8 +93,8 @@ it("the key mode is stored and defaults to the questionnaire's keys", () => {
   const store = new Map<string, string>();
   vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) });
   expect(keyMode.load()).toBe("definition");
-  keyMode.save("numbers");
-  expect(keyMode.load()).toBe("numbers");
+  keyMode.save("index");
+  expect(keyMode.load()).toBe("index");
   keyMode.save("definition");
   expect(keyMode.load()).toBe("definition");
 });

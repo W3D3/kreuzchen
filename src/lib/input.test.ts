@@ -72,7 +72,7 @@ it("shortcut labels follow the key mode", () => {
     ["0", "1", "2", "3", "4"],
     ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", ""],
   ]);
-  expect(entryItems(d, "numbers").map((i) => i.shortcuts)).toEqual([
+  expect(entryItems(d, "index").map((i) => i.shortcuts)).toEqual([
     ["1", "2"],
     ["1", "2", "3", "4"],
     ["1", "2", "3", "4", "5"],

@@ -14,8 +14,8 @@ export function initialInput(def: Definition, now: Date): Input {
 /** `shortcuts[j]` is the key that picks `options[j]`; "" when it has none. */
 export interface EntryItem { key: string; text: string; options: string[]; shortcuts: string[]; section: number; scored: boolean }
 
-/** The number row: options 1–9 on keys 1–9, the tenth on 0, any further one on none. */
-export const numberRowKey = (j: number): string => (j < 9 ? String(j + 1) : j === 9 ? "0" : "");
+/** Index mode, by position: options 1–9 on keys 1–9, the tenth on 0, any further one on none. */
+export const indexKey = (j: number): string => (j < 9 ? String(j + 1) : j === 9 ? "0" : "");
 
 export function entryItems(def: Definition, mode: KeyMode = "definition"): EntryItem[] {
   return def.sections.flatMap((s, section) =>
@@ -28,7 +28,7 @@ export function entryItems(def: Definition, mode: KeyMode = "definition"): Entry
         text: i.text,
         options,
         shortcuts: options.map((_, j) =>
-          mode === "numbers" ? numberRowKey(j) : keys ? [...keys][j] : j < 10 ? String(j) : ""),
+          mode === "index" ? indexKey(j) : keys ? [...keys][j] : j < 10 ? String(j) : ""),
         section,
         scored: i.scale != null,
       };

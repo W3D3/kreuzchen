@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { numberRowKey } from "./input";
+import { indexKey } from "./input";
 import { entryKey } from "./keyboard";
 
 const s = { focused: 2, count: 5, shortcuts: ["0", "1", "2", "3"], current: null };
@@ -28,8 +28,8 @@ it("maps keys to actions", () => {
   expect(entryKey(k("ArrowUp"), { ...s, focused: 0 })).toEqual({ type: "focus", to: 0 });
 });
 
-it("the number row picks the n-th option, 0 the tenth", () => {
-  const row = (n: number) => ({ ...s, shortcuts: Array.from({ length: n }, (_, j) => numberRowKey(j)) });
+it("index mode picks the n-th option, 0 the tenth", () => {
+  const row = (n: number) => ({ ...s, shortcuts: Array.from({ length: n }, (_, j) => indexKey(j)) });
   expect(entryKey(k("1"), row(2))).toEqual({ type: "answer", index: 0 });
   expect(entryKey(k("j"), row(2))).toEqual({ type: "none" });
   expect(entryKey(k("3"), row(2))).toEqual({ type: "none" });

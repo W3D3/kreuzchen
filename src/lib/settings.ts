@@ -30,12 +30,12 @@ export const resultLegend = flag("kreuzchen.resultLegend");
 /** Named when the colours were PDF-only; kept so stored choices stay. */
 export const RESULT_COLORS = "kreuzchen.pdfColors";
 
-/** Which keys pick answers while entering: the questionnaire's own, or the number row 1, 2, 3 … for every set. */
-export type KeyMode = "definition" | "numbers";
+/** Which keys pick answers while entering: the questionnaire's own, or the answer's index 1, 2, 3 … (its position, not its points) for every set. */
+export type KeyMode = "definition" | "index";
 
 const KEY_MODE = "kreuzchen.keyMode";
 
-export const parseKeyMode = (raw: string | null): KeyMode => (raw === "numbers" ? "numbers" : "definition");
+export const parseKeyMode = (raw: string | null): KeyMode => (raw === "index" ? "index" : "definition");
 
 export const keyMode = {
   load(): KeyMode {
