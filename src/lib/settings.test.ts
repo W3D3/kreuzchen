@@ -1,10 +1,12 @@
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import {
   DEFAULT_RESULT_COLORS,
   SHADE_ALPHA,
   barContrast,
   dotContrast,
+  keyMode,
   parseFlag,
+  parseKeyMode,
   parseResultColors,
   resultColors,
   resultLegend,
@@ -81,4 +83,18 @@ it("colours stay under the key 0.8.0 saved them in; the legend is on until switc
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+it("the key mode is stored and defaults to the questionnaire's keys", () => {
+  expect(parseKeyMode(null)).toBe("definition");
+  expect(parseKeyMode("garbage")).toBe("definition");
+  const store = new Map<string, string>();
+  vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) });
+  expect(keyMode.load()).toBe("definition");
+  keyMode.save("index");
+  expect(keyMode.load()).toBe("index");
+  keyMode.save("definition");
+  expect(keyMode.load()).toBe("definition");
 });
