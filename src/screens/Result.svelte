@@ -12,17 +12,18 @@
   import Save from "@lucide/svelte/icons/save";
   import Banner from "$lib/components/Banner.svelte";
   import PdfButton from "$lib/components/PdfButton.svelte";
+  import Legend from "$lib/components/Legend.svelte";
   import Profile from "$lib/components/Profile.svelte";
   import X from "@lucide/svelte/icons/x";
   import { Button } from "$lib/components/ui/button/index.js";
   import * as Card from "$lib/components/ui/card/index.js";
   import { writeText } from "@tauri-apps/plugin-clipboard-manager";
   import { saveResult } from "../lib/api";
-  import { autoSaveResult } from "../lib/settings";
+  import { autoSaveResult, resultLegend } from "../lib/settings";
   import { formatCreatedAt, localTimestamp, pdfName } from "../lib/subject";
   import { compactItems } from "../lib/ranges";
   import { meter } from "../lib/meter";
-  import { bandLevel, num, profile } from "../lib/profile";
+  import { BAR_LEGEND, bandLevel, num, profile } from "../lib/profile";
   import type { Graded, Input, Norms, OpenedDefinition, QRef, SavedRecord } from "../lib/types";
 
   let { opened, record = null, norms = null, input, graded, notice, fresh = false, draft, savedFile, onsaved, preview = false, onregrade, onback, oneditor, onfeedback }: {
@@ -63,6 +64,8 @@
   // An invalid result gets no profile: plotted norm values would read as a finding.
   const prof = $derived(invalid.length ? null : profile(g, tables));
   const rest = $derived(g.rows.filter((r) => !prof?.rows.some((m) => m.id === r.id)));
+  const bars = $derived(!invalid.length && rest.some((r) => r.kind === "sum" && r.cutoff !== null));
+  const showLegend = resultLegend.load();
 
   let banner = $state<string | null>(null);
   let status = $state("");
@@ -173,7 +176,7 @@
     </section>
   {/if}
 
-  <section class="flex flex-col gap-4 overflow-hidden rounded-xl border border-l-[6px] px-6 py-5 shadow-sm {invalid.length ? 'border-destructive/50 border-l-destructive bg-destructive/8' : anyMet ? 'border-over/50 border-l-over bg-over-soft' : 'border-primary/30 border-l-primary bg-primary/8'}">
+  <section class="flex flex-col gap-4 overflow-hidden rounded-xl border border-l-[6px] px-6 py-5 shadow-sm {invalid.length ? 'border-destructive/50 border-l-destructive bg-destructive/8' : anyMet ? 'border-viz-over/50 border-l-viz-over bg-viz-over-soft' : 'border-primary/30 border-l-primary bg-primary/8'}">
     {#if invalid.length}
       <div class="flex items-start gap-4">
         <span class="flex size-11 shrink-0 items-center justify-center rounded-full bg-destructive text-background" aria-hidden="true">
@@ -189,12 +192,12 @@
       </div>
     {:else if g.verdict}
       <div class="flex items-center gap-4">
-        <span class="flex size-11 shrink-0 items-center justify-center rounded-full {anyMet ? 'bg-over text-background' : 'bg-primary text-primary-foreground'}" aria-hidden="true">
+        <span class="flex size-11 shrink-0 items-center justify-center rounded-full {anyMet ? 'bg-viz-over text-background' : 'bg-primary text-primary-foreground'}" aria-hidden="true">
           {#if anyMet}<TriangleAlert class="size-6" />{:else}<CircleCheck class="size-6" />{/if}
         </span>
         <div class="min-w-0">
           <p class="text-[13px] font-bold tracking-wide text-muted-foreground uppercase">Gesamturteil</p>
-          <p class="text-[30px] leading-tight font-bold break-words {anyMet ? 'text-over' : ''}">{g.verdict}</p>
+          <p class="text-[30px] leading-tight font-bold break-words {anyMet ? 'text-viz-over' : ''}">{g.verdict}</p>
         </div>
       </div>
     {/if}
@@ -203,7 +206,7 @@
         {@const hit = r.met && !invalid.length}
         <!-- An invalid result highlights no rule: a met cut-off rule would read as a finding. -->
         <li class="flex items-center gap-2 {hit ? '' : 'text-muted-foreground'}">
-          {#if r.met}<Check class="size-4.5 shrink-0 {hit ? 'text-over' : ''}" strokeWidth={3} aria-label="erfüllt" />{:else}<X class="size-4.5 shrink-0" aria-label="nicht erfüllt" />{/if}
+          {#if r.met}<Check class="size-4.5 shrink-0 {hit ? 'text-viz-over' : ''}" strokeWidth={3} aria-label="erfüllt" />{:else}<X class="size-4.5 shrink-0" aria-label="nicht erfüllt" />{/if}
           <span class:font-bold={hit}>{r.label}</span>
         </li>
       {/each}
@@ -225,11 +228,12 @@
   {/if}
 
   {#if prof}
-    <Profile profile={prof} class={(r) => (r.norm?.band ? { band: r.norm.band, level: bandLevel(tables, r.norm.band) } : null)} />
+    <Profile profile={prof} {showLegend} class={(r) => (r.norm?.band ? { band: r.norm.band, level: bandLevel(tables, r.norm.band) } : null)} />
   {/if}
 
   {#if rest.length}
   <Card.Root class="gap-0 py-2">
+    {#if prof}<Card.Header class="px-5 pt-2 pb-1"><Card.Title class="text-[17px] font-bold">Weitere Skalen</Card.Title></Card.Header>{/if}
     {#if invalid.length}
       <p class="mx-6 mt-2 flex items-center gap-2 rounded-lg bg-destructive/8 px-3 py-2 text-[15px] font-bold text-destructive">
         <OctagonX class="size-4.5 shrink-0" aria-hidden="true" />Nicht interpretierbar – die Auswertung ist ungültig.
@@ -276,6 +280,7 @@
         </div>
       {/each}
     </Card.Content>
+    {#if bars && showLegend}<div class="px-6 py-2"><Legend lines={[BAR_LEGEND]} /></div>{/if}
   </Card.Root>
   {/if}
 

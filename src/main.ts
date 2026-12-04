@@ -5,11 +5,11 @@ import "./app.css";
 import { mount } from "svelte";
 import { applyTheme, loadTheme } from "./lib/theme";
 import { applyResultColors } from "./lib/colors";
-import { pdfColors } from "./lib/settings";
+import { resultColors } from "./lib/settings";
 import App from "./App.svelte";
 
 // Before mounting, so the first paint already has the chosen theme.
 applyTheme(document.documentElement, loadTheme());
-applyResultColors(document.documentElement, pdfColors.load());
+applyResultColors(document.documentElement, resultColors.load());
 
 export default mount(App, { target: document.getElementById("app")! });

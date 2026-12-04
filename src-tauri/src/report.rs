@@ -3,12 +3,14 @@
 //! standard PDF fonts (nothing embedded).
 use kreuzchen_engine::schema::Norms;
 use kreuzchen_engine::{Grading, NormValue, ResultRow, number};
+use legend::*;
 use pdf_writer::{Content, Name};
 use serde::Deserialize;
 use serde_json::Value;
 use table::table;
 use typeset::*;
 
+mod legend;
 mod table;
 mod typeset;
 
@@ -21,13 +23,20 @@ pub struct Report {
     /// Norm tables of the definition, when it is at hand; they span the profile axis.
     pub norms: Option<Norms>,
     #[serde(default)]
-    pub colors: Colors,
+    pub colors: ResultColors,
+    /// Explain the charts below them; on unless the settings turn it off.
+    #[serde(default = "on")]
+    pub legend: bool,
 }
 
-/// The colours the settings can change, as `0xrrggbb`.
+fn on() -> bool {
+    true
+}
+
+/// The colours the settings can change, as `0xrrggbb`; the screen derives its own from them.
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq)]
 #[serde(from = "Value")]
-pub struct Colors {
+pub struct ResultColors {
     /// Typical range (the band that holds the mean, or mean ± 1 SD), its labels and the band borders.
     pub accent: u32,
     /// Profile markers.
@@ -42,9 +51,9 @@ pub struct Colors {
     pub row: u32,
 }
 
-impl Default for Colors {
+impl Default for ResultColors {
     fn default() -> Self {
-        Colors {
+        ResultColors {
             accent: ACCENT,
             dot: DANGER,
             line: MUTED,
@@ -56,16 +65,16 @@ impl Default for Colors {
 }
 
 /// From the frontend: `#rrggbb` per key; a missing or malformed value keeps its default.
-impl From<Value> for Colors {
+impl From<Value> for ResultColors {
     fn from(v: Value) -> Self {
-        let d = Colors::default();
+        let d = ResultColors::default();
         let pick = |key: &str, default: u32| {
             v.get(key)
                 .and_then(Value::as_str)
                 .and_then(hex)
                 .unwrap_or(default)
         };
-        Colors {
+        ResultColors {
             accent: pick("accent", d.accent),
             dot: pick("dot", d.dot),
             line: pick("line", d.line),
@@ -89,7 +98,7 @@ pub fn pdf(r: &Report) -> Vec<u8> {
         y: M,
     };
     header(&mut d, r);
-    verdict(&mut d, g);
+    verdict(&mut d, g, &r.colors);
     // An invalid result gets no profile: plotted norm values would read as a finding.
     let profile = Profile::new(r).filter(|_| g.invalid.is_empty());
     let rest: Vec<&ResultRow> = g
@@ -102,21 +111,15 @@ pub fn pdf(r: &Report) -> Vec<u8> {
         })
         .collect();
     if let Some(p) = &profile {
-        p.draw(&mut d);
+        p.draw(&mut d, r.legend);
     }
     if !rest.is_empty() {
-        let normed = r.norms.is_some()
-            || g.rows
-                .iter()
-                .any(|row| matches!(row, ResultRow::Sum { norm: Some(_), .. }));
-        table(
-            &mut d,
-            &rest,
-            g.invalid.is_empty(),
-            normed,
-            typical(r.norms.as_ref()),
-            &r.colors,
-        );
+        // Beside a profile, the table holds what it leaves out.
+        let title = match profile {
+            Some(_) => "Weitere Skalen",
+            None => "Ergebnisse",
+        };
+        table(&mut d, r, &rest, title);
     }
 
     let footer = match g.fields.iter().find(|f| f.id == "subject_id") {
@@ -172,8 +175,9 @@ fn header(d: &mut Doc, r: &Report) {
     d.y += 8.0;
 }
 
-/// Warnings, then the verdict or why there is none, rules and missing answers.
-fn verdict(d: &mut Doc, g: &Grading) {
+/// Warnings, then the verdict or why there is none, rules and missing answers. A verdict from a
+/// met rule takes the „auffällig“ colour, as on screen.
+fn verdict(d: &mut Doc, g: &Grading, colors: &ResultColors) {
     if !g.caveats.is_empty() {
         label(d, OVER, "WARNUNGEN");
         bullets(d, Font::Regular, FG, &g.caveats);
@@ -189,7 +193,10 @@ fn verdict(d: &mut Doc, g: &Grading) {
     } else if let Some(v) = &g.verdict {
         d.ink(MUTED);
         d.text(M, d.y + 10.0, Font::Regular, 8.0, "ERGEBNIS");
-        d.ink(FG);
+        d.ink(match g.rules.iter().any(|rule| rule.met) {
+            true => colors.over,
+            false => FG,
+        });
         d.text(
             M,
             d.y + 27.0,
@@ -197,6 +204,7 @@ fn verdict(d: &mut Doc, g: &Grading) {
             16.0,
             &fit(v, Font::Bold, 16.0, W - 2.0 * M),
         );
+        d.ink(FG);
         d.y += 34.0;
     }
     for rule in &g.rules {
@@ -277,7 +285,7 @@ struct Profile<'a> {
     typical: Option<&'a str>,
     /// Whether any row has a band or is over its cut-off, i.e. needs the „Einordnung“ column.
     classified: bool,
-    colors: Colors,
+    colors: ResultColors,
 }
 
 /// A profile row; `norm` is `None` when the raw score is below the table.
@@ -304,6 +312,18 @@ const P_CLASS: f32 = 62.0;
 const P_ROW: f32 = 26.0;
 const P_HEAD: f32 = 26.0;
 const P_LEADING: f32 = 10.5;
+/// Extra head room for band names lifted above their zone, see [`place`].
+const P_LIFT: f32 = 11.0;
+
+/// Height of a profile or table row whose tallest cell has `lines` lines.
+fn row_height(lines: usize) -> f32 {
+    P_ROW.max(lines as f32 * P_LEADING + 9.0)
+}
+
+/// Baseline of the first of `lines` lines in `size` pt, the block centred on `mid`.
+fn first_baseline(mid: f32, lines: usize, size: f32) -> f32 {
+    mid - lines as f32 * P_LEADING / 2.0 + size * 0.8 + 0.5
+}
 
 /// A profile row laid out: wrapped label and classification, and the row height.
 struct Laid<'a> {
@@ -356,8 +376,14 @@ impl<'a> Profile<'a> {
             .collect();
         match &r.norms {
             Some(n) => {
+                // Table ends far from the mean (SRS-2: T 0–96) would squeeze the bands; the
+                // scores themselves always stay on the axis.
+                let near = |v: &i64| {
+                    middle
+                        .is_none_or(|[lo, m, _]| (m - 3 * (m - lo)..=m + 4 * (m - lo)).contains(v))
+                };
                 let tables = rows.iter().filter_map(|m| n.tables.get(m.id));
-                values.extend(tables.flat_map(|t| t.values().copied()));
+                values.extend(tables.flat_map(|t| t.values().copied()).filter(near));
             }
             // Saved result whose definition is gone or changed: the values and the middle range.
             None => values.extend(middle.iter().flatten().copied()),
@@ -407,13 +433,88 @@ impl<'a> Profile<'a> {
         }
     }
 
-    /// Height of the column titles and axis labels; band names take a line of their own.
+    /// Height of the column titles and axis labels; band names take a line of their own, and
+    /// one more when some are lifted.
     fn head(&self) -> f32 {
-        if self.bands.is_empty() {
-            P_HEAD
-        } else {
-            P_HEAD + 12.0
+        match (
+            self.bands.is_empty(),
+            self.band_labels().iter().any(|b| b.lifted),
+        ) {
+            (true, _) => P_HEAD,
+            (false, false) => P_HEAD + 12.0,
+            (false, true) => P_HEAD + 12.0 + P_LIFT,
         }
+    }
+
+    /// The band names, the typical one regular and muted, the others bold.
+    fn band_labels(&self) -> Vec<BandLabel<'a>> {
+        let half = self.half();
+        let labels: Vec<_> = self
+            .bands
+            .iter()
+            .map(|&(lo, hi, text)| {
+                let (font, color) = match Some(text) == self.typical {
+                    true => (Font::Regular, MUTED),
+                    false => (Font::Bold, FG),
+                };
+                let zone = (self.x(lo) - half, self.x(hi) + half);
+                (text, font, color, zone, width(text, font, 7.5))
+            })
+            .collect();
+        let zones: Vec<_> = labels.iter().map(|l| (l.3.0, l.3.1, l.4)).collect();
+        labels
+            .iter()
+            .zip(place(&zones, P_AXIS, self.axis_end()))
+            .map(|(&(text, font, color, (l, r), w), (x, lifted))| BandLabel {
+                text,
+                font,
+                color,
+                x,
+                w,
+                centre: (l + r) / 2.0,
+                lifted,
+            })
+            .collect()
+    }
+
+    /// The legend lines that apply to this profile.
+    fn legend(&self) -> Vec<(Symbol, String)> {
+        let axis = match self.middle {
+            Some([lo, m, _]) => format!(
+                "Achse: {}-Werte (Mittelwert m = {m}, Standardabweichung s = {})",
+                self.name,
+                m - lo
+            ),
+            None => format!("Achse: {}-Werte", self.name),
+        };
+        let mut lines = vec![(Symbol::Axis, axis)];
+        if self.shade.is_some() {
+            let range = match self
+                .typical
+                .filter(|t| self.bands.iter().any(|b| b.2 == *t))
+            {
+                Some(t) => format!("Normbereich „{t}“"),
+                None => "-s bis +s".into(),
+            };
+            lines.push((
+                Symbol::Shade,
+                format!("Schattiert: typischer Bereich ({range})"),
+            ));
+        }
+        if self.bands.len() > 1 {
+            let names: Vec<&str> = self.bands.iter().map(|b| b.2).collect();
+            lines.push((
+                Symbol::Bands,
+                format!(
+                    "Gestrichelt: Grenzen der Normbereiche ({})",
+                    names.join(", ")
+                ),
+            ));
+        }
+        if self.rows.iter().any(|m| m.over && m.norm.is_some()) {
+            lines.push((Symbol::Ring, "Ring: über dem Cut-off".into()));
+        }
+        lines
     }
 
     /// Half the width of one norm value's cell.
@@ -425,7 +526,7 @@ impl<'a> Profile<'a> {
         P_AXIS + (v - self.axis.lo) as f32 * 2.0 * self.half() + self.half()
     }
 
-    fn draw(&self, d: &mut Doc) {
+    fn draw(&self, d: &mut Doc, legend: bool) {
         heading(d, &format!("Profil ({}-Werte)", self.name));
         let laid: Vec<Laid> = self
             .rows
@@ -441,7 +542,7 @@ impl<'a> Profile<'a> {
                     ),
                     false => vec![],
                 };
-                let h = P_ROW.max(label.len().max(class.len()) as f32 * P_LEADING + 9.0);
+                let h = row_height(label.len().max(class.len()));
                 Laid {
                     mark,
                     label,
@@ -466,6 +567,9 @@ impl<'a> Profile<'a> {
             if !rest.is_empty() {
                 d.new_page();
             }
+        }
+        if legend {
+            legend_block(d, &self.legend(), &self.colors);
         }
     }
 
@@ -498,29 +602,23 @@ impl<'a> Profile<'a> {
             c.restore_state();
         }
 
-        // Band borders dashed; each band named above its range, the untypical ones in bold.
-        for (i, &(lo, hi, label)) in self.bands.iter().enumerate() {
-            let (l, r) = (self.x(lo) - half, self.x(hi) + half);
-            if i > 0 {
-                c.save_state().set_dash_pattern([3.0, 2.0], 0.0);
-                line(c, l, top, l, bottom, 0.8, self.colors.accent);
-                c.restore_state();
-            }
-            let (font, color) = if Some(label) == self.typical {
-                (Font::Regular, MUTED)
+        // Band borders dashed; each band named above its range, or lifted with a leader.
+        for &(lo, _, _) in self.bands.iter().skip(1) {
+            let l = self.x(lo) - half;
+            c.save_state().set_dash_pattern([3.0, 2.0], 0.0);
+            line(c, l, top, l, bottom, 0.8, self.colors.accent);
+            c.restore_state();
+        }
+        let row = top - 27.0;
+        for b in self.band_labels() {
+            ink(c, b.color);
+            if b.lifted {
+                text(c, b.x, row - P_LIFT, b.font, 7.5, b.text);
+                let from = (b.x + b.w / 2.0, row - P_LIFT + 2.5);
+                line(c, from.0, from.1, b.centre, row - 1.5, 0.5, MUTED);
             } else {
-                (Font::Bold, FG)
-            };
-            let s = fit(label, font, 7.5, r - l - 2.0);
-            ink(c, color);
-            text(
-                c,
-                (l + r - width(&s, font, 7.5)) / 2.0,
-                top - 27.0,
-                font,
-                7.5,
-                &s,
-            );
+                text(c, b.x, row, b.font, 7.5, b.text);
+            }
         }
 
         // Mean ± 1 SD labelled above the axis, the mean as a line.
@@ -583,8 +681,7 @@ impl<'a> Profile<'a> {
         let mut y = top;
         for row in rows {
             let mid = y + row.h / 2.0;
-            let first =
-                |lines: usize, size: f32| mid - lines as f32 * P_LEADING / 2.0 + size * 0.8 + 0.5;
+            let first = |lines: usize, size: f32| first_baseline(mid, lines, size);
             ink(c, FG);
             for (j, l) in row.label.iter().enumerate() {
                 text(
@@ -854,6 +951,9 @@ mod tests {
                 "axis": [p.axis.lo, p.axis.hi, p.axis.step],
                 "shade": p.shade.map(|(lo, hi)| [lo, hi]),
                 "bands": p.bands,
+                "legend": p.legend().iter().map(|(symbol, text)| {
+                    serde_json::json!([format!("{symbol:?}").to_lowercase(), text])
+                }).collect::<Vec<_>>(),
             });
             assert_eq!(got, case["expect"], "{name}");
         }
