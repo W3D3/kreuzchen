@@ -22,12 +22,14 @@
   import * as Select from "$lib/components/ui/select/index.js";
   import { downloadAttachment, inspectAttachments, listDefinitions, listTickets, registryConnection, replyTicket, sendTicket, uploadAttachment } from "../lib/api";
   import { inbox } from "../lib/inbox.svelte";
-  import { addFiles, choices, FILE_TYPES, formatSize, KINDS, kindLabel, listProblem, markSeen, MAX_FILE, MAX_FILES, MAX_TOTAL, overallProgress, type PendingFile, sendable, sendWithFiles, statusLabel, thread, ticketForm, ticketsSeen, totalSize, unread, unreadReplies } from "../lib/support";
+  import { addFiles, choices, FILE_TYPES, formatSize, KENNUNG_WARNING, KINDS, kindLabel, listProblem, markSeen, mentionsKennung, MAX_FILE, MAX_FILES, MAX_TOTAL, overallProgress, type PendingFile, sendable, sendWithFiles, statusLabel, thread, ticketForm, ticketsSeen, totalSize, unread, unreadReplies } from "../lib/support";
   import type { ConnectionInfo, QRef, TicketAttachment, TicketKind, TicketSummary } from "../lib/types";
 
-  let { questionnaire = null, onback, onregistry }: {
+  let { questionnaire = null, subjectId = "", onback, onregistry }: {
     /** Pre-selected, e.g. from "Feedback zu diesem Fragebogen". */
     questionnaire?: QRef | null;
+    /** The Kennung of the result support was opened from: only to warn before it is sent, never sent itself. */
+    subjectId?: string;
     /** Absent when opened from the header tab: then there is nowhere to go back to. */
     onback?: (() => void) | null;
     onregistry: () => void;
@@ -53,6 +55,11 @@
   let files = $state<PendingFile[]>([]);
   let dragging = $state(false);
   let fileError = $state<string | null>(null);
+  // Set when sending was stopped because the text names the Kennung; editing it out clears the warning.
+  let warned = $state(false);
+  let replyWarned = $state(false);
+  const formLeaks = $derived(mentionsKennung(subjectId, [form.subject, form.message, form.reply_email, ...files.map((f) => f.name)]));
+  const replyLeaks = $derived(mentionsKennung(subjectId, [replyText]));
   const request = $derived(form.type === "questionnaire_request");
   const filesProblem = $derived(listProblem(files));
   const progress = $derived(Math.round(overallProgress(files) * 100));
@@ -130,12 +137,18 @@
     openId = openId === t.id ? null : t.id;
     replyText = "";
     replyError = null;
+    replyWarned = false;
     fileError = null;
     if (openId === t.id) markRead(t);
   }
 
-  async function sendReply(e: SubmitEvent, t: TicketSummary) {
-    e.preventDefault();
+  async function sendReply(e: SubmitEvent | null, t: TicketSummary, anyway = false) {
+    e?.preventDefault();
+    if (replyLeaks && !anyway) {
+      replyWarned = true;
+      return;
+    }
+    replyWarned = false;
     replyBusy = true;
     replyError = null;
     try {
@@ -150,9 +163,14 @@
     }
   }
 
-  async function submit(e: SubmitEvent) {
-    e.preventDefault();
+  async function submit(e: SubmitEvent | null, anyway = false) {
+    e?.preventDefault();
     if (!sendable(files)) return;
+    if (formLeaks && !anyway) {
+      warned = true;
+      return;
+    }
+    warned = false;
     busy = true;
     error = null;
     sent = null;
@@ -175,6 +193,13 @@
     }
   }
 </script>
+
+{#snippet kennungWarning(anyway: () => void, disabled: boolean, where: string)}
+  <div class="grid gap-2.5">
+    <Banner class="font-bold">{KENNUNG_WARNING} Bitte entfernen Sie sie {where}.</Banner>
+    <div><Button type="button" variant="outline" class="h-11 px-4" {disabled} onclick={anyway}>Trotzdem senden</Button></div>
+  </div>
+{/snippet}
 
 <div class="flex flex-col gap-5 pb-16">
   <div>
@@ -277,6 +302,9 @@
             <Label for="ticket-email" class="text-[14px] font-bold">E-Mail für die Antwort <span class="font-normal text-muted-foreground">(optional)</span></Label>
             <Input id="ticket-email" type="email" class="h-11" bind:value={form.reply_email} maxlength={254} autocomplete="email" />
           </div>
+          {#if warned && formLeaks}
+            {@render kennungWarning(() => submit(null, true), busy, "aus dem Text und den Dateinamen")}
+          {/if}
           <div>
             {#if busy && files.length}
               <!-- Full opacity while disabled: the fill is the progress display. -->
@@ -348,6 +376,9 @@
                         class="min-h-24 w-full rounded-md border border-input bg-transparent p-3 text-[15px] outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
                         bind:value={replyText} required maxlength={10000}></textarea>
                       <Banner kind="info" icon={Info}>Bitte keine Patientendaten eintragen.{t.status === "done" ? " Mit Ihrer Antwort wird die Anfrage wieder geöffnet." : ""}</Banner>
+                      {#if replyWarned && replyLeaks}
+                        {@render kennungWarning(() => sendReply(null, t, true), replyBusy, "aus der Antwort")}
+                      {/if}
                       {#if replyError}
                         <Banner>{replyError}</Banner>
                       {/if}

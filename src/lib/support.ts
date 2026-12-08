@@ -1,3 +1,4 @@
+import { isDefaultSubjectId } from "./subject";
 import type { DefinitionEntry, FileCheck, QRef, TicketForm, TicketKind, TicketSummary, Uploaded } from "./types";
 
 export const KINDS: [TicketKind, string][] = [["question", "Frage"], ["bug", "Fehler melden"], ["feedback", "Feedback"], ["wish", "Wunsch"], ["questionnaire_request", "Fragebogen anfragen"]];
@@ -14,6 +15,19 @@ export const ticketForm = (f: { type: TicketKind; subject: string; message: stri
   message: f.message.trim(),
   reply_email: f.reply_email.trim() || null,
 });
+
+export const KENNUNG_WARNING = "Die Kennung dieses Ergebnisses ist personenbezogen und sollte nicht gesendet werden.";
+
+/**
+ * Whether a result's `kennung` appears in any of `texts` (case-insensitive, trimmed). The generated
+ * default names no one and never counts. Checked on this device only; the Kennung is never sent.
+ */
+export function mentionsKennung(kennung: string | null | undefined, texts: (string | null | undefined)[]): boolean {
+  const k = kennung?.trim() ?? "";
+  if (!k || isDefaultSubjectId(k)) return false;
+  const needle = k.toLocaleLowerCase("de");
+  return texts.some((t) => t?.toLocaleLowerCase("de").includes(needle));
+}
 
 /** Installed questionnaires to pick from, plus `extra` (e.g. a saved result's) when it is not installed; by title. */
 export function choices(entries: DefinitionEntry[], extra: QRef | null): QRef[] {
