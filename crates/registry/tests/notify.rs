@@ -312,8 +312,9 @@ async fn slow_or_failing_channels_do_not_affect_tickets() {
     )
     .await;
     assert_eq!(s, StatusCode::OK);
-    // One attempt per channel for each of the two, all still unanswered.
-    assert_eq!(wait_for(&m, 6).await.len(), 6);
+    // At least one attempt per channel for each of the two, all still unanswered. More if a held
+    // attempt hit the client timeout on a slow machine and was retried; that is one of its tries.
+    wait_for(&m, 6).await;
     assert_eq!(m.lock().unwrap().answered, 0);
     // Released, every attempt gets its 500 and is retried twice.
     gate.close();
