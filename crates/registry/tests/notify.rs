@@ -3,7 +3,9 @@
 use std::fs;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use tokio::sync::Semaphore;
 
 use argon2::password_hash::{rand_core::OsRng, PasswordHasher, SaltString};
 use argon2::Argon2;
@@ -29,8 +31,10 @@ struct Mock {
     /// Answer this status for the next `fail` requests, then 200.
     fail: usize,
     status: u16,
-    /// Delay every answer, to prove nothing waits for it.
-    delay: Duration,
+    /// Hold every answer until the test closes the gate, to prove nothing waits for it.
+    gate: Option<Arc<Semaphore>>,
+    /// Requests answered so far.
+    answered: usize,
 }
 
 type Shared = Arc<Mutex<Mock>>;
@@ -40,13 +44,17 @@ async fn receive(
     UrlPath(path): UrlPath<String>,
     body: String,
 ) -> StatusCode {
-    let delay = {
+    let gate = {
         let mut m = m.lock().unwrap();
         m.got.push((path, serde_json::from_str(&body).unwrap()));
-        m.delay
+        m.gate.clone()
     };
-    tokio::time::sleep(delay).await;
+    if let Some(gate) = gate {
+        // No permits are ever added; closing the gate lets every waiting request through.
+        let _ = gate.acquire().await;
+    }
     let mut m = m.lock().unwrap();
+    m.answered += 1;
     if m.fail > 0 {
         m.fail -= 1;
         return StatusCode::from_u16(m.status).unwrap();
@@ -140,12 +148,11 @@ async fn new_ticket(a: &Router) -> (StatusCode, String) {
     call(a, "POST", "/v1/tickets", &practice(), t.to_string()).await
 }
 
-/// Waits until the mock got `n` requests.
+/// Waits until the mock got `n` requests, however long a loaded machine takes.
 async fn wait_for(m: &Shared, n: usize) -> Vec<(String, Value)> {
-    let start = Instant::now();
     loop {
         let got = m.lock().unwrap().got.clone();
-        if got.len() >= n || start.elapsed() > Duration::from_secs(10) {
+        if got.len() >= n {
             return got;
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
@@ -282,16 +289,18 @@ async fn client_errors_are_not_retried() {
 
 #[tokio::test]
 async fn slow_or_failing_channels_do_not_affect_tickets() {
+    let gate = Arc::new(Semaphore::new(0));
     let (url, m) = mock(Mock {
         fail: 99,
         status: 500,
-        delay: Duration::from_secs(3),
+        gate: Some(gate.clone()),
         ..Mock::default()
     })
     .await;
     let dir = setup();
     let a = app(dir.path(), notify(&url, None));
-    let start = Instant::now();
+    // Both answer while every notification hangs in the mock; were they to wait for one, the
+    // test would hang here.
     let (s, body) = new_ticket(&a).await;
     assert_eq!((s, body.as_str()), (StatusCode::CREATED, r#"{"id":1}"#));
     let (s, _) = call(
@@ -303,11 +312,13 @@ async fn slow_or_failing_channels_do_not_affect_tickets() {
     )
     .await;
     assert_eq!(s, StatusCode::OK);
-    assert!(
-        start.elapsed() < Duration::from_secs(2),
-        "{:?}",
-        start.elapsed()
-    );
+    // One attempt per channel for each of the two, all still unanswered.
+    assert_eq!(wait_for(&m, 6).await.len(), 6);
+    assert_eq!(m.lock().unwrap().answered, 0);
+    // Released, every attempt gets its 500 and is retried twice.
+    gate.close();
+    assert_eq!(wait_for(&m, 18).await.len(), 18);
+
     // Nowhere to deliver at all is fine too.
     let unreachable = Notify {
         discord_webhook: Some("http://127.0.0.1:9/x".into()),
@@ -315,7 +326,6 @@ async fn slow_or_failing_channels_do_not_affect_tickets() {
     };
     let b = app(setup().path(), unreachable);
     assert_eq!(new_ticket(&b).await.0, StatusCode::CREATED);
-    drop(m);
 }
 
 #[tokio::test]

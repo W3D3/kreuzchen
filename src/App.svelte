@@ -44,7 +44,7 @@
     | { name: "registry" }
     | { name: "settings" }
     // `back` is the screen to return to, kept whole so a result comes back as it was; `null` from the tab.
-    | { name: "support"; questionnaire: QRef | null; back: Screen | null };
+    | { name: "support"; questionnaire: QRef | null; subjectId?: string; back: Screen | null };
 
   let screen = $state<Screen>({ name: "list" });
   let entry = $state<Entry>();
@@ -171,7 +171,7 @@
         preview={r.preview != null}
         onback={() => r.opened && (screen = { name: "entry", opened: r.opened, input: r.input, draftFile: r.draftFile, savedFile: r.savedFile, preview: r.preview })}
         oneditor={() => (screen = { name: "editor" })}
-        onfeedback={(questionnaire) => (screen = { name: "support", questionnaire, back: r })}
+        onfeedback={(questionnaire, subjectId) => (screen = { name: "support", questionnaire, subjectId, back: r })}
       />
     {:else if screen.name === "saved"}
       <Saved onopen={(res) => showSaved(res, null)} />
@@ -185,7 +185,7 @@
       <Settings oninstall={installUpdate} onsupport={() => (screen = { name: "support", questionnaire: null, back: { name: "settings" } })} />
     {:else if screen.name === "support"}
       {@const s = screen}
-      <Support questionnaire={s.questionnaire} onback={s.back && (() => (screen = s.back!))} onregistry={() => (screen = { name: "registry" })} />
+      <Support questionnaire={s.questionnaire} subjectId={s.subjectId} onback={s.back && (() => (screen = s.back!))} onregistry={() => (screen = { name: "registry" })} />
     {/if}
   </main>
   <ConfirmDialog />

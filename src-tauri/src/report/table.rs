@@ -63,14 +63,9 @@ pub(super) fn table(d: &mut Doc, r: &Report, rows: &[&ResultRow], title: &str) {
             ResultRow::Sum { label, .. } | ResultRow::Answer { label, .. } => label,
         };
         let label = wrap(label, Font::Regular, 9.0, T_LABEL - 5.0);
-        let answer = match row {
-            ResultRow::Answer { answer, .. } => wrap(
-                answer.as_deref().unwrap_or("–"),
-                Font::Bold,
-                9.0,
-                W - 2.0 * M - T_LABEL,
-            ),
-            ResultRow::Sum { .. } => vec![],
+        let (short, answer) = match row {
+            ResultRow::Answer { answer, .. } => answer_cell(answer.as_deref().unwrap_or("–")),
+            ResultRow::Sum { .. } => (None, vec![]),
         };
         let h = row_height(label.len().max(answer.len()));
         if d.y + h > BOTTOM {
@@ -98,6 +93,9 @@ pub(super) fn table(d: &mut Doc, r: &Report, rows: &[&ResultRow], title: &str) {
             text(c, M + T_LABEL, y, Font::Bold, 9.0, l);
         }
         let base = first(1, 10.0);
+        if let Some(short) = short {
+            right(c, T_RAW, base, Font::Bold, 10.0, short);
+        }
         if let ResultRow::Sum {
             value,
             cutoff,
@@ -158,6 +156,15 @@ pub(super) fn table(d: &mut Doc, r: &Report, rows: &[&ResultRow], title: &str) {
     }
 }
 
+/// A single answer's cell: one that fits the „Rohwert“ column stands right-aligned like the
+/// numbers (first), a longer one starts at the column and wraps up to the right margin (second).
+fn answer_cell(answer: &str) -> (Option<&str>, Vec<String>) {
+    match width(answer, Font::Bold, 10.0) <= T_RAW - M - T_LABEL {
+        true => (Some(answer), vec![]),
+        false => (None, wrap(answer, Font::Bold, 9.0, W - 2.0 * M - T_LABEL)),
+    }
+}
+
 /// A score's bar from `x`, `y` (top): the track runs to twice the cut-off, marked at its middle.
 /// Over the cut-off the bar takes the „auffällig“ colour, which is also darker in grayscale.
 fn cutoff_bar(c: &mut Content, x: f32, y: f32, share: f32, over: bool, colors: &ResultColors) {
@@ -207,6 +214,22 @@ fn cutoff_class(cutoff: Option<i64>, over: bool) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn short_answers_line_up_with_the_numbers_and_long_ones_wrap_to_the_margin() {
+        for short in ["Ja", "Nein", "–", "12345", "unklar"] {
+            assert_eq!(answer_cell(short), (Some(short), vec![]), "{short}");
+        }
+        let long = "Erste Wörter mit 26 Monaten, Zweiwortsätze erst mit drei Jahren; laut Eltern seither unauffällig, Logopädie 2019–2020";
+        let (short, lines) = answer_cell(long);
+        assert_eq!(short, None);
+        assert!(lines.len() > 1, "{lines:?}");
+        assert_eq!(lines.join(" "), long);
+        // Each line starts at the column and may use the width up to the right margin.
+        let room = W - M - (M + T_LABEL);
+        assert!(lines.iter().all(|l| width(l, Font::Bold, 9.0) <= room));
+        assert!(width(&lines[0], Font::Bold, 9.0) > T_RAW - M - T_LABEL);
+    }
 
     #[test]
     fn bar_puts_the_cutoff_at_the_middle() {

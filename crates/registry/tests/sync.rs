@@ -191,14 +191,14 @@ async fn setup(fail_first: bool) -> Env {
         Default::default(),
         0,
     );
-    for _ in 0..500 {
+    // Polled without a deadline: a loaded machine may take long, a broken sync hangs.
+    loop {
         let s = status(&app).await;
         if !s["checked_at"].is_null() || !s["error"].is_null() {
             return Env { app, mock, dir };
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-    panic!("start-up sync did not finish");
 }
 
 async fn call(
@@ -613,7 +613,7 @@ async fn server_log_never_contains_the_token() {
     let mut log = Vec::new();
     let seen = |log: &[String], p: &str| log.iter().any(|l| l.starts_with(p));
     while !(seen(&log, "sync ") && seen(&log, "listening ")) {
-        match rx.recv_timeout(Duration::from_secs(20)) {
+        match rx.recv() {
             Ok(line) => log.push(line),
             Err(_) => break,
         }

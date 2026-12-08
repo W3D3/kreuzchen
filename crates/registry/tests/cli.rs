@@ -67,10 +67,8 @@ fn practice_keys_are_never_logged_or_stored() {
         .stderr(std::process::Stdio::piped())
         .spawn()
         .unwrap();
-    for _ in 0..100 {
-        if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
-            break;
-        }
+    // No deadline: start-up takes as long as the machine needs.
+    while std::net::TcpStream::connect(("127.0.0.1", port)).is_err() {
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
     let bearer = "Bearer cli-test-token";

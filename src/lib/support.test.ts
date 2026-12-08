@@ -1,6 +1,21 @@
 import { describe, expect, it, vi } from "vitest";
-import { addFiles, choices, formatSize, kindLabel, listProblem, markSeen, MAX_FILE, MAX_FILES, overallProgress, parseSeen, type PendingFile, qrefOf, sendable, sendWithFiles, thread, ticketForm, unread, unreadReplies } from "./support";
+import { replyTicket, sendTicket, uploadAttachment } from "./api";
+import { defaultSubjectId } from "./subject";
+import { addFiles, choices, formatSize, kindLabel, listProblem, markSeen, MAX_FILE, MAX_FILES, mentionsKennung, overallProgress, parseSeen, type PendingFile, qrefOf, sendable, sendWithFiles, thread, ticketForm, unread, unreadReplies } from "./support";
 import type { DefinitionEntry, FileCheck, TicketReply, TicketSummary } from "./types";
+
+// Every argument the support screen hands to the backend, which builds the requests from nothing else.
+const invoked = vi.hoisted(() => [] as [string, unknown][]);
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: async (cmd: string, args: unknown) => {
+    invoked.push([cmd, args]);
+    if (cmd === "upload_attachment") return { id: "u1", name: "vorlage.pdf", size: 1000, type: "application/pdf" };
+    return cmd === "reply_ticket" ? { id: 1 } : 1;
+  },
+  Channel: class {
+    onmessage = () => {};
+  },
+}));
 
 const entry = (id: string, title: string, hash = "h"): DefinitionEntry => ({
   file: `${id}.yaml`, hash, locked: false, error: null, needs_app: null,
@@ -165,5 +180,37 @@ describe("sendWithFiles", () => {
 
   it("sends a ticket without files as before", async () => {
     expect(await sendWithFiles([], async () => { throw "never"; }, async (ids) => ids.length)).toBe(0);
+  });
+});
+
+describe("Kennung", () => {
+  const kennung = "Max Muster";
+
+  it("reaches no request: tickets, uploads, questionnaire requests and replies", async () => {
+    invoked.length = 0;
+    // The screen's state as typed, next to the result's Kennung it was opened with.
+    const typed = { type: "questionnaire_request" as const, subject: "MBAS", message: "Bitte aufnehmen", reply_email: "", subject_id: kennung };
+    const files = addFiles([], [check("/home/praxis/vorlage.pdf")]);
+    const q = { id: "mbas", title: "MBAS", version: "1", hash: "h" };
+    expect(await sendWithFiles(files, uploadAttachment, (ids) => sendTicket(ticketForm(typed), q, ids))).toBe(1);
+    await sendTicket(ticketForm({ ...typed, type: "bug" }), q, []);
+    await replyTicket(1, "Danke");
+    expect(invoked.map(([cmd]) => cmd)).toEqual(["upload_attachment", "send_ticket", "send_ticket", "reply_ticket"]);
+    expect(JSON.stringify(invoked)).not.toMatch(/Max Muster|subject_id/i);
+  });
+
+  it("is found in what is about to be sent, ignoring case and spaces", () => {
+    expect(mentionsKennung(kennung, ["Frage zu max muster, Item 3"])).toBe(true);
+    expect(mentionsKennung(`  ${kennung} `, ["", null, "Ergebnis von MAX MUSTER"])).toBe(true);
+    expect(mentionsKennung(kennung, ["Max Muster – MBAS.pdf"])).toBe(true);
+    expect(mentionsKennung(kennung, ["Summe stimmt nicht", null])).toBe(false);
+  });
+
+  it("is not warned about when it is the generated default or empty", () => {
+    const anon = defaultSubjectId(new Date(2026, 11, 8, 9, 5));
+    expect(mentionsKennung(anon, [`Ergebnis ${anon} ist falsch`])).toBe(false);
+    expect(mentionsKennung("", ["irgendwas"])).toBe(false);
+    expect(mentionsKennung(null, ["irgendwas"])).toBe(false);
+    expect(mentionsKennung("   ", ["   "])).toBe(false);
   });
 });

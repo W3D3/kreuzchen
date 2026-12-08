@@ -47,8 +47,8 @@
     onback: () => void;
     /** Leaves a preview for the editor. */
     oneditor: () => void;
-    /** Opens the support form about this questionnaire; gets only its reference, never answers. */
-    onfeedback: (q: QRef) => void;
+    /** Opens the support form about this questionnaire; gets its reference and, to warn before it is sent, the Kennung, never answers. */
+    onfeedback: (q: QRef, subjectId: string) => void;
   } = $props();
 
   const g = $derived(graded.grading);
@@ -285,6 +285,6 @@
   {/if}
 
   {#if qref && !preview}
-    <div><Button variant="ghost" class="-ml-2.5 h-11 px-3 text-muted-foreground" onclick={() => onfeedback(qref)}><MessageSquare />Feedback zu diesem Fragebogen</Button></div>
+    <div><Button variant="ghost" class="-ml-2.5 h-11 px-3 text-muted-foreground" onclick={() => onfeedback(qref, subjectId)}><MessageSquare />Feedback zu diesem Fragebogen</Button></div>
   {/if}
 </div>

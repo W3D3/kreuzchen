@@ -3,6 +3,9 @@ const p = (n: number) => String(n).padStart(2, "0");
 export const defaultSubjectId = (d: Date): string =>
   `Anonym ${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
 
+/** Whether `s` is the generated default from `defaultSubjectId`, which names no one. */
+export const isDefaultSubjectId = (s: string): boolean => /^Anonym \d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$/.test(s.trim());
+
 export const localTimestamp = (d: Date): string =>
   `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 
